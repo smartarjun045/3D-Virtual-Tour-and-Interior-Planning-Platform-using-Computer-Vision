@@ -1,4 +1,5 @@
-import React, { useState, useMemo, useCallback } from 'react'
+import type { Palette } from './interior'
+import React, { useEffect, useState, useMemo, useCallback } from 'react'
 import ThreeFloorplannerViewer, { FurnitureItemData } from './ThreeFloorplannerViewer'
 import type { ThreeDFloorplannerBlueprint } from './geminiService'
 
@@ -11,7 +12,7 @@ const DEFAULT_HOME1: ThreeDFloorplannerBlueprint = {
     { start: [6, -9], end: [6, 9], thickness: 0.22 },
     { start: [6, 9], end: [-6, 9], thickness: 0.22 },
     { start: [-6, 9], end: [-6, -9], thickness: 0.22 },
-    { start: [-6, -2], end: [1, -2], thickness: 0.16 },
+    { start: [-6, -2], end: [6, -2], thickness: 0.16 },
     { start: [1, -2], end: [1, 4], thickness: 0.16 },
     { start: [1, 4], end: [6, 4], thickness: 0.16 },
     { start: [-6, 4], end: [1, 4], thickness: 0.16 },
@@ -25,10 +26,11 @@ const DEFAULT_HOME1: ThreeDFloorplannerBlueprint = {
     { name: 'Bath & Powder Room', type: 'bathroom', areaSqFt: 90, polygon: [[-5.8, 4.2], [-1.2, 4.2], [-1.2, 8.8], [-5.8, 8.8]] }
   ],
   doors: [
-    { position: [0, -9], width: 1.2, type: 'door' },
+    { position: [-4.88, -9], width: 1.2, type: 'door' },
     { position: [-2, -2], width: 0.9, type: 'door' },
     { position: [1, 1], width: 0.9, type: 'door' },
-    { position: [2, 4], width: 0.9, type: 'door' }
+    { position: [-3, 4], width: 1, type: 'door' },
+    { position: [1.72, 4], width: 0.9, type: 'door' }
   ],
   windows: [
     { position: [3, -9], width: 1.6, type: 'window' },
@@ -48,7 +50,7 @@ const DEFAULT_HOME2: ThreeDFloorplannerBlueprint = {
     { start: [8, -11], end: [8, 11], thickness: 0.25 },
     { start: [8, 11], end: [-8, 11], thickness: 0.25 },
     { start: [-8, 11], end: [-8, -11], thickness: 0.25 },
-    { start: [-8, -1], end: [2, -1], thickness: 0.18 },
+    { start: [-8, -1], end: [8, -1], thickness: 0.18 },
     { start: [2, -1], end: [2, 5], thickness: 0.18 },
     { start: [2, 5], end: [8, 5], thickness: 0.18 },
     { start: [-8, 5], end: [2, 5], thickness: 0.18 },
@@ -62,8 +64,10 @@ const DEFAULT_HOME2: ThreeDFloorplannerBlueprint = {
     { name: 'Spa Bathroom Suite', type: 'bathroom', areaSqFt: 180, polygon: [[-7.8, 5.2], [-2.2, 5.2], [-2.2, 10.8], [-7.8, 10.8]] }
   ],
   doors: [
-    { position: [0, -11], width: 1.3, type: 'door' },
+    { position: [-6.88, -11], width: 1.3, type: 'door' },
     { position: [-2, -1], width: 1.0, type: 'door' },
+    { position: [-4, 5], width: 1, type: 'door' },
+    { position: [3.12, 5], width: 1, type: 'door' },
     { position: [2, 2], width: 0.9, type: 'door' }
   ],
   windows: [
@@ -82,17 +86,22 @@ const DEFAULT_HOME3: ThreeDFloorplannerBlueprint = {
     { start: [5, -10], end: [5, 10], thickness: 0.22 },
     { start: [5, 10], end: [-5, 10], thickness: 0.22 },
     { start: [-5, 10], end: [-5, -10], thickness: 0.22 },
-    { start: [-5, -2], end: [1, -2], thickness: 0.16 },
+    { start: [-5, -2], end: [5, -2], thickness: 0.16 },
     { start: [1, -2], end: [1, 4], thickness: 0.16 },
-    { start: [1, 4], end: [5, 4], thickness: 0.16 }
+    { start: [-5, 4], end: [5, 4], thickness: 0.16 },
+    { start: [-2, 4], end: [-2, 10], thickness: 0.16 }
   ],
   rooms: [
     { name: 'Central Living & Dining', type: 'living', areaSqFt: 350, polygon: [[-4.8, -9.8], [4.8, -9.8], [4.8, -2.2], [0.8, -2.2], [-4.8, -2.2]] },
     { name: 'Kitchen & Breakfast Counter', type: 'kitchen', areaSqFt: 220, polygon: [[-4.8, -1.8], [0.8, -1.8], [0.8, 3.8], [-4.8, 3.8]] },
+    { name: 'Bathroom', type: 'bathroom', polygon: [[-4.8,4.2],[-2.2,4.2],[-2.2,9.8],[-4.8,9.8]] },
+    { name: 'Guest Bedroom', type: 'bedroom', polygon: [[-1.8,4.2],[4.8,4.2],[4.8,9.8],[-1.8,9.8]] },
     { name: 'Bedroom Suite', type: 'bedroom', areaSqFt: 280, polygon: [[1.2, -1.8], [4.8, -1.8], [4.8, 3.8], [1.2, 3.8]] }
   ],
   doors: [
-    { position: [0, -10], width: 1.1, type: 'door' },
+    { position: [-3.88, -10], width: 1.1, type: 'door' },
+    { position: [-3.5, 4], width: 1, type: 'door' },
+    { position: [1.75, 4], width: 1, type: 'door' },
     { position: [-1.5, -2], width: 0.9, type: 'door' },
     { position: [1, 1], width: 0.9, type: 'door' }
   ],
@@ -104,7 +113,7 @@ const DEFAULT_HOME3: ThreeDFloorplannerBlueprint = {
 
 export interface CatalogItemDef {
   name: string
-  category: 'bed' | 'sofa' | 'tv' | 'table' | 'chair' | 'lamp' | 'wardrobe' | 'rug' | 'bath' | 'toilet' | 'shower' | 'desk'
+  category: 'plant' | 'counter' | 'bed' | 'sofa' | 'tv' | 'table' | 'chair' | 'lamp' | 'wardrobe' | 'rug' | 'bath' | 'toilet' | 'shower' | 'desk'
   targetRoom: 'master' | 'guest' | 'living' | 'kitchen' | 'bathroom'
   icon: string
   description: string
@@ -114,6 +123,8 @@ export interface CatalogItemDef {
 }
 
 export const CATALOG_ITEMS: CatalogItemDef[] = [
+  { name: 'Kitchen cabinets', category: 'counter', targetRoom: 'kitchen', icon: '◫', description: 'Worktop, sink and upper cabinets', tag: 'Kitchen', price: 38000 },
+  { name: 'Potted palm', category: 'plant', targetRoom: 'living', icon: '♧', description: 'Tall indoor foliage in a ceramic planter', tag: 'Living', price: 1700 },
   // Master Bedroom Items
   { name: 'Full Bed', category: 'bed', targetRoom: 'master', icon: '🛏️', description: 'Upholstered king bed with dual nightstands and reading lamps', tag: 'Master Bed', style: 'Modern', price: 48000 },
   { name: 'Wardrobe', category: 'wardrobe', targetRoom: 'master', icon: '📦', description: 'Two-door tall storage wardrobe with brass handles', tag: 'Master Bed', style: 'Modern', price: 38000 },
@@ -159,12 +170,13 @@ function getTargetRoomCoordinates(
     if (targetLower.includes('guest')) return rName.includes('guest') || rType.includes('guest')
     if (targetLower.includes('bath') || targetLower.includes('powder')) return rName.includes('bath') || rType.includes('bath') || rName.includes('powder')
     if (targetLower.includes('kitchen') || targetLower.includes('dining')) return rName.includes('kitchen') || rName.includes('dining') || rType.includes('kitchen') || rType.includes('dining')
-    if (targetLower.includes('master')) return rName.includes('master') || rName.includes('suite')
+    if (targetLower.includes('master')) return rName.includes('master') || rName.includes('primary') || (!rName.includes('guest') && (rType.includes('bed') || rName.includes('bed')))
     if (targetLower.includes('bed')) return rType.includes('bed') || rName.includes('bed')
     if (targetLower.includes('living')) return rType.includes('living') || rName.includes('living') || rName.includes('hall') || rName.includes('lounge')
     return rType.includes(targetLower) || rName.includes(targetLower)
   })
 
+  if (!match && targetLower==='guest') match=blueprint.rooms.filter(r=>/bed/i.test(r.name+' '+r.type))[1]
   if (!match) {
     match = blueprint.rooms.find(r => (r.type || '').toLowerCase().includes(targetType) || (r.name || '').toLowerCase().includes(targetType)) || blueprint.rooms[0]
   }
@@ -188,15 +200,17 @@ function getTargetRoomCoordinates(
 
   if (category === 'bed') {
     posX = centerX
-    posZ = minY + depth * 0.45
+    posZ = minY + Math.min(1.18,depth/2)
+    if(targetType==='guest')posX=maxX-1.42
     rot = 0
   } else if (category === 'sofa') {
     posX = centerX
-    posZ = centerY + depth * 0.28
+    posZ = centerY + Math.min(1.56,depth*.28)
+    rot = Math.PI
     rot = 0
   } else if (category === 'tv') {
     posX = centerX
-    posZ = minY + depth * 0.2
+    posZ = minY + .54
     rot = 0
   } else if (category === 'bath') {
     posX = minX + 0.8
@@ -204,8 +218,8 @@ function getTargetRoomCoordinates(
     rot = Math.PI / 2
   } else if (category === 'toilet') {
     posX = maxX - 0.6
-    posZ = minY + 0.6
-    rot = 0
+    posZ = maxY - 0.6
+    rot = Math.PI
   } else if (category === 'shower') {
     posX = minX + 0.7
     posZ = maxY - 0.7
@@ -227,9 +241,9 @@ function getTargetRoomCoordinates(
     posZ = maxY - 0.8
     rot = 0
   } else if (category === 'wardrobe') {
-    posX = minX + 0.6
-    posZ = centerY
-    rot = Math.PI / 2
+    posX = maxX - 0.46
+    posZ = maxY - .82
+    rot = -Math.PI / 2
   } else if (category === 'rug') {
     posX = centerX
     posZ = centerY + 0.15
@@ -240,6 +254,8 @@ function getTargetRoomCoordinates(
     rot = -Math.PI / 4
   }
 
+  if(category==='counter'){posZ=minY+.42;posX=minX+1.26}
+  if(category==='plant'){posX=maxX-.65;posZ=minY+.68}
   if (indexOffset > 0) {
     posX += (indexOffset % 2 === 0 ? 0.75 : -0.75) * Math.min(indexOffset, 2)
   }
@@ -248,6 +264,8 @@ function getTargetRoomCoordinates(
 }
 
 interface BlueprintEditorProps {
+  initialPalette?:Palette
+  propertyId?:string
   room?: string
   plan?: string
   rawBlueprint?: ThreeDFloorplannerBlueprint
@@ -256,6 +274,8 @@ interface BlueprintEditorProps {
 }
 
 export default function BlueprintEditor({
+  initialPalette,
+  propertyId,
   room = 'entire',
   plan,
   rawBlueprint,
@@ -267,7 +287,7 @@ export default function BlueprintEditor({
   const [advisorDrawerOpen, setAdvisorDrawerOpen] = useState(initialAdvisorOpen || false)
   const [advisorStyle, setAdvisorStyle] = useState<'Scandinavian' | 'Modern' | 'Japandi' | 'Luxury'>('Scandinavian')
   const [advisorDrawerMinimized, setAdvisorDrawerMinimized] = useState(false)
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(()=>window.innerWidth<900 || room==='walk')
   const [catalogCategory, setCatalogCategory] = useState<'all' | 'living' | 'master' | 'guest' | 'kitchen' | 'bathroom'>('all')
   const [searchFilter, setSearchFilter] = useState('')
   const [toastMessage, setToastMessage] = useState<string | null>(null)
@@ -290,44 +310,61 @@ export default function BlueprintEditor({
     return DEFAULT_HOME1
   }, [plan, rawBlueprint])
 
+  const storageKey='home3d:v1:'+(propertyId||JSON.stringify(parsedBlueprint))
+  const saved=useMemo(()=>{
+    try {
+      const value=JSON.parse(localStorage.getItem(storageKey)||'null')
+      if(Array.isArray(value?.items)&&value.palette)return value as {items:FurnitureItemData[],palette:Palette}
+    } catch {}
+  },[storageKey])
+  const [palette,setPalette]=useState<Palette>(saved?.palette||initialPalette||{})
   const [furnitureList, setFurnitureList] = useState<FurnitureItemData[]>(() => {
-    const list: FurnitureItemData[] = []
-
-    const sofaCoord = getTargetRoomCoordinates(parsedBlueprint, 'living', 'sofa', 0)
-    list.push({ id: 'furn-sofa-1', name: 'Sectional Lounge Sofa - Olive', category: 'sofa', roomType: sofaCoord.roomName, position: sofaCoord.pos, rotation: sofaCoord.rot })
-
-    const tvCoord = getTargetRoomCoordinates(parsedBlueprint, 'living', 'tv', 0)
-    list.push({ id: 'furn-tv-1', name: 'Media Console & Smart TV', category: 'tv', roomType: tvCoord.roomName, position: tvCoord.pos, rotation: tvCoord.rot })
-
-    const coffeeCoord = getTargetRoomCoordinates(parsedBlueprint, 'living', 'table', 0)
-    list.push({ id: 'furn-coffee-1', name: 'Coffee Table - Marble & Brass', category: 'table', roomType: coffeeCoord.roomName, position: coffeeCoord.pos, rotation: coffeeCoord.rot })
-
-    const rugCoord = getTargetRoomCoordinates(parsedBlueprint, 'living', 'rug', 0)
-    list.push({ id: 'furn-rug-1', name: 'Designer Wool Area Rug', category: 'rug', roomType: rugCoord.roomName, position: rugCoord.pos, rotation: rugCoord.rot })
-
-    const lampCoord = getTargetRoomCoordinates(parsedBlueprint, 'living', 'lamp', 0)
-    list.push({ id: 'furn-lamp-1', name: 'Tripod Arc Floor Lamp', category: 'lamp', roomType: lampCoord.roomName, position: lampCoord.pos, rotation: lampCoord.rot })
-
-    const bedCoord = getTargetRoomCoordinates(parsedBlueprint, 'master', 'bed', 0)
-    list.push({ id: 'furn-bed-1', name: 'Full Bed with Headboard', category: 'bed', roomType: bedCoord.roomName, position: bedCoord.pos, rotation: bedCoord.rot })
-
-    const wardCoord = getTargetRoomCoordinates(parsedBlueprint, 'master', 'wardrobe', 0)
-    list.push({ id: 'furn-ward-1', name: 'Wardrobe & Dresser - Dark Wood', category: 'wardrobe', roomType: wardCoord.roomName, position: wardCoord.pos, rotation: wardCoord.rot })
-
-    const guestBedCoord = getTargetRoomCoordinates(parsedBlueprint, 'guest', 'bed', 0)
-    list.push({ id: 'furn-guest-bed-1', name: 'Guest Queen Bed', category: 'bed', roomType: guestBedCoord.roomName, position: guestBedCoord.pos, rotation: guestBedCoord.rot })
-
-    const bathCoord = getTargetRoomCoordinates(parsedBlueprint, 'bathroom', 'bath', 0)
-    list.push({ id: 'furn-bath-1', name: 'Luxury Freestanding Bathtub', category: 'bath', roomType: bathCoord.roomName, position: bathCoord.pos, rotation: bathCoord.rot })
-
-    const toiletCoord = getTargetRoomCoordinates(parsedBlueprint, 'bathroom', 'toilet', 0)
-    list.push({ id: 'furn-toilet-1', name: 'Ceramic Dual-Flush Toilet', category: 'toilet', roomType: toiletCoord.roomName, position: toiletCoord.pos, rotation: toiletCoord.rot })
-
-    const diningCoord = getTargetRoomCoordinates(parsedBlueprint, 'kitchen', 'table', 0)
-    list.push({ id: 'furn-dining-1', name: 'Dining Table & 4 Chairs', category: 'table', roomType: diningCoord.roomName, position: diningCoord.pos, rotation: diningCoord.rot })
-
+    if(saved)return saved.items
+    const list:FurnitureItemData[]=[]
+    const add=(target:string, category:FurnitureItemData['category'], name:string)=>{
+      const coords=getTargetRoomCoordinates(parsedBlueprint,target,category,0)
+      list.push({id:'furn-'+target+'-'+category,name,category,roomType:coords.roomName,position:coords.pos,rotation:coords.rot})
+    }
+    const rooms=parsedBlueprint.rooms.map(r=>(r.name+' '+r.type).toLowerCase())
+    if(rooms.some(r=>/living|hall|lounge/.test(r))){
+      add('living','sofa','Sectional lounge')
+      add('living','tv','Media console')
+      add('living','table','Coffee table')
+      add('living','rug','Woven rug')
+      add('living','lamp','Floor lamp')
+      add('living','plant','Palm')
+    }
+    if(rooms.some(r=>/master|primary|bed/.test(r)&&!r.includes('guest'))){
+      add('master','bed','Primary bed')
+      add('master','wardrobe','Wardrobe')
+      if(!rawBlueprint && !plan?.trim().startsWith('{')){
+        const bed=list.find(f=>f.id==='furn-master-bed')!
+        const [x,,z]=bed.position!
+        for(const sign of [-1,1])list.push({id:'bedside'+sign,category:'table',name:sign<0?'Left nightstand':'Right nightstand',roomType:bed.roomType,position:[x+sign*1.36,0,z-.73]})
+      }
+    }
+    if(rooms.some(r=>r.includes('guest'))||rooms.filter(r=>r.includes('bed')).length>1)add('guest','bed','Guest queen bed')
+    if(rooms.some(r=>/bath|powder/.test(r))){
+      add('bathroom','bath','Freestanding bath')
+      add('bathroom','toilet','Toilet')
+    }
+    if(rooms.some(r=>/kitchen|dining/.test(r))){
+      add('kitchen','table','Dining table')
+      if(rooms.some(r=>r.includes('kitchen')))add('kitchen','counter','Kitchen cabinets')
+    }
     return list
   })
+  useEffect(()=>{
+    try {localStorage.setItem(storageKey,JSON.stringify({items:furnitureList,palette}))}
+    catch {setToastMessage('Local storage unavailable. Changes only last until you leave this view.')}
+  },[storageKey,furnitureList,palette])
+  const planBounds=useMemo(()=>{
+    const points=parsedBlueprint.walls.flatMap(w=>[w.start,w.end]).concat(parsedBlueprint.rooms.flatMap(r=>r.polygon))
+    if(!points.length)return '-12 -14 24 28'
+    const xs=points.map(p=>p[0]),zs=points.map(p=>p[1])
+    const x=Math.min(...xs)-1,z=Math.min(...zs)-1
+    return [x,z,Math.max(...xs)-x+1,Math.max(...zs)-z+1].join(' ')
+  },[parsedBlueprint])
 
   const handleAddCatalogItem = useCallback((itemDef: CatalogItemDef) => {
     const existingCount = furnitureList.filter(f => f.category === itemDef.category).length
@@ -423,6 +460,9 @@ export default function BlueprintEditor({
       return matchCategory && matchSearch
     })
   }, [catalogCategory, searchFilter])
+
+  if(room==='walk')return <ThreeFloorplannerViewer walk blueprint={parsedBlueprint} furnitureList={furnitureList}
+    palette={palette} onPalette={setPalette} onMoveFurniture={handleMoveFurniture} onRemoveFurniture={handleRemoveFurniture}/>
 
   return (
     <div className="blueprint-example blueprint-enhanced-studio" style={{
@@ -808,6 +848,7 @@ export default function BlueprintEditor({
 
           {activeTab === '3d' && (
             <ThreeFloorplannerViewer
+              palette={palette} onPalette={setPalette}
               blueprint={parsedBlueprint}
               plotDimensions={parsedBlueprint.plotDimensions}
               totalAreaSqFt={parsedBlueprint.totalAreaSqFt}
@@ -819,7 +860,7 @@ export default function BlueprintEditor({
 
           {activeTab === '2d' && (
             <div style={{ width: '100%', height: '100%', minHeight: '580px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#0a0d14', padding: '24px' }}>
-              <svg viewBox="-12 -14 24 28" style={{ width: '100%', height: '100%', maxHeight: '540px', background: '#0f172a', borderRadius: '8px', border: '1px solid #334155' }}>
+              <svg viewBox={planBounds} style={{ width: '100%', height: '100%', maxHeight: '540px', background: '#0f172a', borderRadius: '8px', border: '1px solid #334155' }}>
                 {parsedBlueprint.rooms.map((room, i) => {
                   const pointsStr = room.polygon.map(([x, y]) => `${x},${y}`).join(' ')
                   return (
@@ -834,6 +875,7 @@ export default function BlueprintEditor({
                 {parsedBlueprint.walls.map((wall, i) => (
                   <line key={i} x1={wall.start[0]} y1={wall.start[1]} x2={wall.end[0]} y2={wall.end[1]} stroke="#ffffff" strokeWidth={wall.thickness || 0.2} strokeLinecap="round" />
                 ))}
+                {furnitureList.map(f=>f.position&&<circle key={f.id} cx={f.position[0]} cy={f.position[2]} r=".14" fill="#eab676"><title>{f.name}</title></circle>)}
               </svg>
             </div>
           )}
@@ -1146,3 +1188,4 @@ export default function BlueprintEditor({
     </div>
   )
 }
+

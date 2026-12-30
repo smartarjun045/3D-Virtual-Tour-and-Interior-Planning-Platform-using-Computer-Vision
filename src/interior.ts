@@ -1,0 +1,747 @@
+import * as T from 'three'
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { block, furnish, type Finish, type FurnitureItemData } from './furnish'
+import type { ThreeDFloorplannerBlueprint as Plan } from './geminiService'
+
+type Point = [number, number]
+export type Palette = Record<string, Finish>
+type Barrier = {
+  x: number
+  z: number
+  cos: number
+  sin: number
+  w: number
+  d: number
+}
+const clamp = T.MathUtils.clamp
+
+function texture(kind: string) {
+  const c = document.createElement('canvas')
+  c.width = c.height = 512
+  const ctx = c.getContext('2d')!
+  let seed = 12
+  function rand() {
+    seed = (seed * 16807) % 2147483647
+    return seed / 2147483647
+  }
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, 512, 512)
+  if (kind === 'garden') {
+    const sky = ctx.createLinearGradient(0, 0, 0, 512)
+    sky.addColorStop(0, '#8ebdd9')
+    sky.addColorStop(0.47, '#fff8e9')
+    sky.addColorStop(0.54, '#99ac81')
+    sky.addColorStop(1, '#51673f')
+    ctx.fillStyle = sky
+    ctx.fillRect(0, 0, 512, 512)
+    for (let i = 0; i < 120; i++) {
+      const x = rand() * 512,
+        y = 235 + rand() * 42
+      ctx.fillStyle = ['#79956f', '#a3b57e', '#687f5e', '#c1c892'][i % 4]
+      for (let j = 0; j < 38; j++) {
+        ctx.beginPath()
+        ctx.arc(
+          x + rand() * 31 - 15,
+          y + rand() * 33 - 16,
+          rand() * 5,
+          0,
+          Math.PI * 2,
+        )
+        ctx.fill()
+      }
+    }
+  } else if (kind === 'shadow') {
+    const fade = ctx.createRadialGradient(256, 256, 0, 256, 256, 256)
+    fade.addColorStop(0, '#0009')
+    fade.addColorStop(0.62, '#0004')
+    fade.addColorStop(1, '#0000')
+    ctx.clearRect(0, 0, 512, 512)
+    ctx.fillStyle = fade
+    ctx.fillRect(0, 0, 512, 512)
+  } else {
+    if (kind === 'Oak' || kind === 'grain') {
+      for (let j = 0; j < 16; j++) {
+        const offset = (j % 2) * 128
+        for (let x = -offset; x < 512; x += 256) {
+          ctx.fillStyle = 'rgba(87,48,14,' + rand() * 0.18 + ')'
+          ctx.fillRect(x, j * 32, 256, 32)
+          if (kind === 'Oak') {
+            ctx.strokeStyle = '#4b2a125e'
+            ctx.strokeRect(x, j * 32, 256, 32)
+          }
+          for (let n = 0; n < 42; n++) {
+            const y = j * 32 + rand() * 32
+            ctx.beginPath()
+            ctx.moveTo(x, y)
+            ctx.bezierCurveTo(
+              x + 64,
+              y + rand() * 7 - 3,
+              x + 161,
+              y + rand() * 8 - 4,
+              x + 256,
+              y,
+            )
+            ctx.strokeStyle = 'rgba(92,46,10,' + rand() * 0.15 + ')'
+            ctx.stroke()
+          }
+        }
+      }
+    }
+    if (kind === 'Stone') {
+      ctx.strokeStyle = '#938e82'
+      ctx.lineWidth = 2
+      for (let i = 0; i < 4; i++)
+        ctx.strokeRect((i % 2) * 256, Math.floor(i / 2) * 256, 256, 256)
+    }
+    const data = ctx.getImageData(0, 0, 512, 512)
+    for (let i = 0; i < data.data.length; i += 4) {
+      const noise =
+        rand() * (kind === 'fabric' ? 50 : 15) +
+        (kind === 'fabric' && i % 8 === 0 ? 16 : 0)
+      for (let k = 0; k < 3; k++) data.data[i + k] -= noise
+    }
+    ctx.putImageData(data, 0, 0)
+  }
+  const t = new T.CanvasTexture(c)
+  t.colorSpace = T.SRGBColorSpace
+  t.wrapS = t.wrapT = T.RepeatWrapping
+  t.anisotropy = 4
+  if (kind === 'Oak' || kind === 'Stone') t.repeat.set(0.37, 0.37)
+  return t
+}
+
+export function segments(plan: Plan) {
+  const walls = plan.walls
+    .map(({ start: [x, z], end: [u, v], thickness = 0.16 }, i) => {
+      const length = Math.hypot(u - x, v - z)
+      return {
+        x,
+        z,
+        length,
+        i,
+        cos: (u - x) / length,
+        sin: (v - z) / length,
+        d: thickness || 0.16,
+        holes: [] as { at: number; w: number; door: boolean; index: number }[],
+      }
+    })
+    .filter((w) => w.length > 0.03)
+  for (const door of [true, false]) {
+    const openings = (door ? plan.doors : plan.windows) || []
+    openings.forEach(({ position: [x, z], width, wall_index }, index) => {
+      const candidates = walls
+        .map((wall) => {
+          const dx = x - wall.x,
+            dz = z - wall.z
+          const at = clamp(dx * wall.cos + dz * wall.sin, 0, wall.length)
+          const dist = Math.hypot(dx - at * wall.cos, dz - at * wall.sin)
+          return { wall, at, score: dist - (wall.i === wall_index ? 0.08 : 0) }
+        })
+        .sort((a, b) => a.score - b.score)
+      if (!candidates.length) return
+      const { wall, at } = candidates[0]
+      const w = Math.min(
+        wall.length,
+        Math.max(0.2, width || (door ? 0.95 : 1.5)),
+      )
+      wall.holes.push({
+        at: clamp(at, w / 2, wall.length - w / 2),
+        w,
+        door,
+        index,
+      })
+    })
+  }
+  return walls
+}
+
+export function clearPath(x: number, z: number, barriers: Barrier[]) {
+  return barriers.every((b) => {
+    const dx = x - b.x,
+      dz = z - b.z
+    return (
+      Math.abs(dx * b.cos + dz * b.sin) > b.w / 2 + 0.16 ||
+      Math.abs(dz * b.cos - dx * b.sin) > b.d / 2 + 0.16
+    )
+  })
+}
+
+function inside(x: number, z: number, poly: Point[]) {
+  let hit = false
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [a, b] = poly[i],
+      [u, v] = poly[j]
+    if (b > z !== v > z && x < ((u - a) * (z - b)) / (v - b) + a) hit = !hit
+  }
+  return hit
+}
+
+export function studio(
+  canvas: HTMLCanvasElement,
+  plan: Plan,
+  select: (id: string) => void,
+) {
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true })
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75))
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = T.PCFShadowMap
+  renderer.shadowMap.autoUpdate = false
+  renderer.toneMapping = T.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1.06
+  const scene = new T.Scene(),
+    camera = new T.PerspectiveCamera(52, 1, 0.035, 500)
+  const env = new RoomEnvironment()
+  const pmrem = new T.PMREMGenerator(renderer)
+  const reflection = pmrem.fromScene(env, 0.04)
+  env.dispose()
+  pmrem.dispose()
+  scene.environment = reflection.texture
+  scene.environmentIntensity = 0.43
+  scene.background = new T.Color('#e7e5de')
+  const model = new T.Group(),
+    ceiling = new T.Group()
+  const sun = new T.DirectionalLight(0xffecd4, 2.15)
+  const sky = new T.HemisphereLight(0xfffaff, 0xe5c1a6, 1.32)
+  scene.add(model, ceiling, sun, sun.target, sky)
+  const layout = segments(plan)
+  const points = [
+    ...plan.walls.flatMap((w) => [w.start, w.end]),
+    ...plan.rooms.flatMap((r) => r.polygon),
+  ]
+  const extent = new T.Box2().setFromPoints(
+    points.map((p) => new T.Vector2(...p)),
+  )
+  const center = extent.getCenter(new T.Vector2()),
+    span = extent.getSize(new T.Vector2())
+  const radius = Math.max(4, span.length() / 2)
+  sun.position.set(center.x + 6, 12, center.y - 10)
+  sun.target.position.set(center.x, 0, center.y)
+  sun.castShadow = true
+  sun.shadow.mapSize.set(2048, 2048)
+  Object.assign(sun.shadow.camera, {
+    left: -radius,
+    right: radius,
+    top: radius,
+    bottom: -radius,
+    far: radius + 40,
+  })
+  sun.shadow.camera.updateProjectionMatrix()
+  sun.shadow.normalBias = 0.016
+  sun.shadow.bias = -0.0002
+  const controls = new OrbitControls(camera, canvas)
+  controls.maxPolarAngle = Math.PI * 0.49
+  controls.minDistance = 1
+  controls.maxDistance = radius * 7
+  const maps = new Map<string, T.Texture>()
+  function map(kind: string) {
+    if (!maps.has(kind)) maps.set(kind, texture(kind))
+    return maps.get(kind)!
+  }
+  const garden = new T.Mesh(
+    new T.SphereGeometry(radius * 2.3, 48, 32),
+    new T.MeshBasicMaterial({ map: map('garden'), side: T.BackSide }),
+  )
+  garden.position.set(center.x, 0, center.y)
+  scene.add(garden)
+  const barriers: Barrier[] = []
+  let walking = false,
+    dirty = true,
+    yaw = 0,
+    pitch = -0.12
+  const keys = new Set<string>()
+  function invalidate() {
+    dirty = true
+  }
+  controls.addEventListener('change', invalidate)
+  function clear(group: T.Group) {
+    const resources = new Set<T.BufferGeometry | T.Material>()
+    group.traverse((m) => {
+      if (m instanceof T.Mesh) {
+        resources.add(m.geometry)
+        for (const mat of [m.material].flat()) resources.add(mat)
+      }
+    })
+    resources.forEach((r) => r.dispose())
+    group.clear()
+  }
+
+  function rebuild(items: FurnitureItemData[], palette: Palette) {
+    clear(model)
+    clear(ceiling)
+    barriers.length = 0
+    const mat = (color: string, kind?: string) =>
+      new T.MeshStandardMaterial({
+        color,
+        map: kind ? map(kind) : null,
+        roughness: 0.76,
+      })
+    const trim = mat('#f6eddb'),
+      metal = mat('#b68b4d')
+    metal.metalness = 0.72
+    metal.roughness = 0.32
+    const glass = new T.MeshPhysicalMaterial({
+      color: 0xb8e2f1,
+      opacity: 0.2,
+      transparent: true,
+      depthWrite: false,
+      roughness: 0.11,
+    })
+    const slab = mat('#bba890')
+    const height = 2.9
+    plan.rooms.forEach(({ polygon }, i) => {
+      if (polygon.length < 3) return
+      const shape = new T.Shape(polygon.map(([x, z]) => new T.Vector2(x, -z)))
+      const id = 'floor' + i,
+        f = palette[id] || {}
+      const geo = new T.ShapeGeometry(shape)
+      geo.rotateX(-Math.PI / 2)
+      const floor = new T.Mesh(
+        geo,
+        mat(
+          f.color || (f.style === 'Stone' ? '#e4ddd1' : '#d3a777'),
+          f.style || 'Oak',
+        ),
+      )
+      floor.name = id
+      model.add(floor)
+      const lid = new T.Mesh(
+        geo,
+        mat(palette['ceiling' + i]?.color || '#fff8ec'),
+      )
+      lid.material.side = T.BackSide
+      lid.position.y = height
+      lid.name = 'ceiling' + i
+      lid.castShadow = false
+      ceiling.add(lid)
+      const bounds = new T.Box2().setFromPoints(
+        polygon.map((p) => new T.Vector2(...p)),
+      )
+      const mid = bounds.getCenter(new T.Vector2())
+      if (inside(mid.x, mid.y, polygon)) {
+        const lamp = new T.Group()
+        lamp.name = 'light' + i
+        const light = palette[lamp.name] || {}
+        lamp.position.set(mid.x, height, mid.y)
+        ceiling.add(lamp)
+        const shade = mat(light.color || '#ffe4b2')
+        shade.emissive.copy(shade.color).multiplyScalar(0.65)
+        if (light.style === 'Pendant') {
+          block(lamp, metal, 0.016, 0.44, 0.016, 0, -0.22, 0)
+          const bulb = new T.Mesh(new T.SphereGeometry(0.185, 32, 16), shade)
+          bulb.position.y = -0.55
+          lamp.add(bulb)
+        } else if (light.style !== 'None') {
+          const disk = new T.Mesh(
+            new T.CylinderGeometry(0.34, 0.34, 0.07, 48),
+            shade,
+          )
+          disk.position.y = -0.04
+          lamp.add(disk)
+        }
+      }
+    })
+    // Bridge narrow drafting gaps along the edges of inset room polygons.
+    for (const { x, z, cos, sin, length, d, i, holes } of layout) {
+      const wall = new T.Group()
+      model.add(wall)
+      wall.position.set(x, 0, z)
+      wall.rotation.y = -Math.atan2(sin, cos)
+      wall.name = 'wall' + i
+      const f = palette[wall.name] || {}
+      const paint = mat(
+        f.color || '#ece3d5',
+        f.style === 'Timber' ? 'grain' : 'Plaster',
+      )
+      block(wall, slab, length, 0.12, d + 0.26, length / 2, -0.065, 0)
+      function solid(a: number, b: number) {
+        if (b - a < 0.001) return
+        const mid = (a + b) / 2
+        // Soften the junction with the skirting and cornice.
+        const face = block(wall, paint, b - a, height, d, mid, height / 2, 0)
+        face.geometry.dispose()
+        face.geometry = new T.BoxGeometry(b - a, height, d, 1, 20, 1)
+        const colors: number[] = []
+        const position = face.geometry.attributes.position
+        for (let j = 0; j < position.count; j++) {
+          const t = position.getY(j) + height / 2
+          const v =
+            1 - 0.45 * Math.exp(-t * 5) - 0.24 * Math.exp((t - height) * 5)
+          colors.push(v, v, v)
+        }
+        face.geometry.setAttribute(
+          'color',
+          new T.Float32BufferAttribute(colors, 3),
+        )
+        face.material = paint.clone()
+        face.material.vertexColors = true
+        block(wall, trim, b - a, 0.105, d + 0.038, mid, 0.053, 0)
+        block(wall, trim, b - a, 0.063, d + 0.048, mid, height - 0.04, 0)
+        barriers.push({
+          x: x + cos * mid,
+          z: z + sin * mid,
+          cos,
+          sin,
+          w: b - a,
+          d,
+        })
+      }
+      let start = 0
+      for (const { at, w, door, index } of holes.sort((a, b) => a.at - b.at)) {
+        if (at - w / 2 < start - 0.001) continue
+        solid(start, at - w / 2)
+        start = at + w / 2
+        const top = door ? 2.26 : 2.36,
+          bottom = door ? 0 : 0.83
+        block(wall, paint, w, height - top, d, at, (height + top) / 2, 0)
+        const frame = new T.Group()
+        frame.name = (door ? 'door' : 'window') + index
+        wall.add(frame)
+        frame.position.x = at
+        const spec = palette[frame.name] || {}
+        const finish = mat(
+          spec.color || (door ? '#916342' : '#534e47'),
+          'grain',
+        )
+        for (const s of [-1, 1])
+          block(
+            frame,
+            finish,
+            0.058,
+            top - bottom,
+            d + 0.07,
+            s * (w / 2 - 0.029),
+            (top + bottom) / 2,
+            0,
+          )
+        block(frame, finish, w, 0.062, d + 0.07, 0, top - 0.031, 0)
+        if (door) {
+          if (spec.style === 'Passage') continue
+          const leaf = new T.Group()
+          frame.add(leaf)
+          const width = Math.max(0.05, w - 0.12)
+          leaf.position.x = -width / 2
+          leaf.rotation.y = spec.style === 'Closed' ? 0 : Math.PI * 0.5
+          block(leaf, finish, width, 2.17, 0.048, width / 2, 1.1, 0, 0.009)
+          for (const side of [-1, 1]) {
+            for (const y of [0.52, 1.58])
+              block(
+                leaf,
+                finish,
+                width * 0.78,
+                0.86,
+                0.022,
+                width / 2,
+                y,
+                side * 0.029,
+                0.009,
+              )
+            block(
+              leaf,
+              metal,
+              0.16,
+              0.032,
+              0.09,
+              width - 0.14,
+              1,
+              side * 0.067,
+              0.012,
+            )
+          }
+          if (spec.style !== 'Closed') continue
+        } else {
+          block(wall, paint, w, bottom, d, at, bottom / 2, 0)
+          block(frame, trim, w + 0.12, 0.065, d + 0.19, 0, bottom, 0)
+          block(frame, glass, w, top - bottom, 0.014, 0, (top + bottom) / 2, 0)
+          if (spec.style !== 'Picture')
+            block(
+              frame,
+              finish,
+              0.042,
+              top - bottom,
+              0.07,
+              0,
+              (top + bottom) / 2,
+              0,
+            )
+          if (spec.style === 'Grid')
+            for (const y of [1.34, 1.86])
+              block(frame, finish, w, 0.035, 0.07, 0, y, 0)
+          const curtain = new T.Group()
+          curtain.name = 'curtain' + index
+          const cloth = palette[curtain.name] || {}
+          if (cloth.style !== 'None') {
+            frame.add(curtain)
+            const side = plan.rooms.some((r) =>
+              inside(
+                x + at * cos - sin * 0.42,
+                z + at * sin + cos * 0.42,
+                r.polygon,
+              ),
+            )
+              ? 1
+              : -1
+            curtain.position.z = side * (d / 2 + 0.16)
+            block(curtain, metal, w + 0.6, 0.035, 0.035, 0, 2.61, 0)
+            const drape = mat(cloth.color || '#dbc5a6', 'fabric')
+            drape.side = T.DoubleSide
+            for (const s of [-1, 1]) {
+              const width =
+                cloth.style === 'Drawn' ? w / 2 + 0.24 : w * 0.18 + 0.21
+              const geo = new T.PlaneGeometry(width, 2.52, 80, 8)
+              const p = geo.attributes.position
+              for (let n = 0; n < p.count; n++) {
+                const u = p.getX(n) / width + 0.5
+                p.setZ(n, 0.049 * Math.sin(u * Math.PI * 12 + p.getY(n) * 0.25))
+                p.setX(n, p.getX(n) * (1 - p.getY(n) * 0.035))
+              }
+              geo.computeVertexNormals()
+              const panel = new T.Mesh(geo, drape)
+              panel.position.set(s * (w / 2 + 0.22 - width / 2), 1.33, 0)
+              curtain.add(panel)
+            }
+          }
+        }
+        barriers.push({ x: x + cos * at, z: z + sin * at, cos, sin, w, d })
+      }
+      solid(start, length)
+    }
+    for (const item of items) {
+      const g = furnish(
+        item,
+        palette[item.id] || {},
+        map('fabric'),
+        map('grain'),
+      )
+      g.name = item.id
+      model.add(g)
+      const bounds = new T.Box3().setFromObject(g)
+      const sz = bounds.getSize(new T.Vector3()),
+        c = bounds.getCenter(new T.Vector3())
+      if (item.category !== 'rug') {
+        const shadow = new T.Mesh(
+          new T.PlaneGeometry(sz.x * 1.55, sz.z * 1.65),
+          new T.MeshBasicMaterial({
+            map: map('shadow'),
+            transparent: true,
+            depthWrite: false,
+          }),
+        )
+        shadow.rotation.x = -Math.PI / 2
+        shadow.position.set(c.x, 0.026, c.z)
+        shadow.raycast = () => {}
+        model.add(shadow)
+        barriers.push({ x: c.x, z: c.z, w: sz.x, d: sz.z, cos: 1, sin: 0 })
+      }
+    }
+    model.traverse((m) => {
+      if (m instanceof T.Mesh) {
+        m.castShadow = !m.material.transparent
+        m.receiveShadow = true
+      }
+    })
+    if (walking && !clearPath(camera.position.x, camera.position.z, barriers)) {
+      const near = plan.rooms.findIndex((r) =>
+        inside(camera.position.x, camera.position.z, r.polygon),
+      )
+      view(near)
+    }
+    renderer.shadowMap.needsUpdate = true
+    invalidate()
+  }
+
+  function view(index: number) {
+    walking = index >= 0 && !!plan.rooms[index]?.polygon.length
+    controls.enabled = !walking
+    ceiling.visible = garden.visible = walking
+    keys.clear()
+    if (walking) {
+      const poly = plan.rooms[index].polygon
+      const box = new T.Box2().setFromPoints(
+        poly.map((p) => new T.Vector2(...p)),
+      )
+      const mid = box.getCenter(new T.Vector2())
+      const size = box.getSize(new T.Vector2())
+      let best = Infinity
+      camera.position.set(mid.x, 1.58, mid.y)
+      for (let i = 1; i < 20; i++)
+        for (let j = 1; j < 20; j++) {
+          const x = box.min.x + (size.x * i) / 20,
+            z = box.min.y + (size.y * j) / 20
+          const score = Math.hypot(i - 15, j - 17)
+          if (score < best && inside(x, z, poly) && clearPath(x, z, barriers)) {
+            camera.position.set(x, 1.58, z)
+            best = score
+          }
+        }
+      yaw = Math.atan2(camera.position.x - mid.x, camera.position.z - mid.y)
+      pitch = -0.19
+      camera.fov = 73
+    } else {
+      camera.fov = 48
+      controls.target.set(center.x, 0.65, center.y)
+      const distance =
+        (radius * 1.17) /
+        Math.sin(
+          Math.atan(
+            Math.tan((Math.PI * 48) / 360) * Math.min(1, camera.aspect),
+          ),
+        )
+      camera.position
+        .copy(controls.target)
+        .addScaledVector(new T.Vector3(0.36, 1, 0.63).normalize(), distance)
+      controls.update()
+    }
+    camera.updateProjectionMatrix()
+    invalidate()
+  }
+  const resize = new ResizeObserver(() => {
+    const w = canvas.clientWidth,
+      h = canvas.clientHeight
+    if (!w || !h) return
+    renderer.setSize(w, h, false)
+    camera.aspect = w / h
+    if (!walking) view(-1)
+    camera.updateProjectionMatrix()
+    invalidate()
+  })
+  resize.observe(canvas)
+  const events = new AbortController(),
+    opts = { signal: events.signal }
+  let drag: { x: number; y: number; id: number; moved: boolean } | undefined
+  canvas.addEventListener(
+    'pointerdown',
+    (e) => {
+      canvas.focus({ preventScroll: true })
+      canvas.setPointerCapture(e.pointerId)
+      drag = { x: e.clientX, y: e.clientY, id: e.pointerId, moved: false }
+    },
+    opts,
+  )
+  canvas.addEventListener(
+    'pointermove',
+    (e) => {
+      if (drag?.id !== e.pointerId) return
+      const dx = e.clientX - drag.x,
+        dy = e.clientY - drag.y
+      if (!drag.moved && Math.hypot(dx, dy) < 4) return
+      drag = { x: e.clientX, y: e.clientY, id: e.pointerId, moved: true }
+      if (walking) {
+        yaw -= dx * 0.005
+        pitch = clamp(pitch - dy * 0.005, -1.45, 1.45)
+        invalidate()
+      }
+    },
+    opts,
+  )
+  canvas.addEventListener(
+    'pointerup',
+    (e) => {
+      if (drag?.id !== e.pointerId || drag.moved) return
+      const r = canvas.getBoundingClientRect()
+      const ray = new T.Raycaster()
+      ray.setFromCamera(
+        new T.Vector2(
+          ((e.clientX - r.left) * 2) / r.width - 1,
+          1 - ((e.clientY - r.top) * 2) / r.height,
+        ),
+        camera,
+      )
+      let node: T.Object3D | null =
+        ray.intersectObjects(walking ? [model, ceiling] : [model], true)[0]
+          ?.object || null
+      while (node && !node.name) node = node.parent
+      select(node?.name || '')
+    },
+    opts,
+  )
+  function key(k: string, down: boolean) {
+    if (down) keys.add(k)
+    else keys.delete(k)
+  }
+  window.addEventListener(
+    'keydown',
+    (e) => {
+      if (
+        !walking ||
+        e.altKey ||
+        e.ctrlKey ||
+        e.metaKey ||
+        (e.target instanceof HTMLElement &&
+          e.target.matches('input,textarea,select,[contenteditable]'))
+      )
+        return
+      if (
+        [
+          'KeyW',
+          'KeyA',
+          'KeyS',
+          'KeyD',
+          'ArrowLeft',
+          'ArrowRight',
+          'ArrowUp',
+          'ArrowDown',
+        ].includes(e.code)
+      ) {
+        e.preventDefault()
+        key(e.code, true)
+      }
+    },
+    opts,
+  )
+  window.addEventListener('keyup', (e) => key(e.code, false), opts)
+  window.addEventListener('blur', () => keys.clear(), opts)
+  let last = 0
+  renderer.setAnimationLoop((now) => {
+    const dt = Math.min(0.05, (now - last) / 1000)
+    last = now
+    if (walking && keys.size) {
+      const axis = (a: string, b: string) =>
+        Number(keys.has(a)) - Number(keys.has(b))
+      yaw += axis('ArrowLeft', 'ArrowRight') * dt * 1.8
+      pitch = clamp(
+        pitch + axis('ArrowUp', 'ArrowDown') * dt * 1.4,
+        -1.45,
+        1.45,
+      )
+      const v = new T.Vector3(axis('KeyD', 'KeyA'), 0, axis('KeyS', 'KeyW'))
+        .normalize()
+        .applyAxisAngle(new T.Vector3(0, 1, 0), yaw)
+        .multiplyScalar(dt * 2.3)
+      const p = camera.position
+      const ok = (x: number, z: number) =>
+        extent.containsPoint(new T.Vector2(x, z)) && clearPath(x, z, barriers)
+      if (ok(p.x + v.x, p.z)) p.x += v.x
+      if (ok(p.x, p.z + v.z)) p.z += v.z
+      invalidate()
+    }
+    if (!dirty) return
+    if (walking) camera.rotation.set(pitch, yaw, 0, 'YXZ')
+    renderer.render(scene, camera)
+    dirty = false
+  })
+  function light(evening: boolean) {
+    sun.color.set(evening ? 0xffa05a : 0xffecd4)
+    sky.color.set(evening ? 0xffc093 : 0xfffaff)
+    scene.background = new T.Color(evening ? '#475674' : '#e7e5de')
+    garden.material.color.set(evening ? 0x745976 : 0xffffff)
+    sky.intensity = evening ? 0.85 : 1.12
+    sun.intensity = evening ? 0.68 : 2.15
+    invalidate()
+  }
+  function dispose() {
+    events.abort()
+    resize.disconnect()
+    renderer.setAnimationLoop(null)
+    controls.dispose()
+    clear(model)
+    clear(ceiling)
+    maps.forEach((t) => t.dispose())
+    garden.geometry.dispose()
+    garden.material.dispose()
+    reflection.dispose()
+    sun.shadow.dispose()
+    renderer.dispose()
+  }
+  return { rebuild, view, key, light, dispose }
+}

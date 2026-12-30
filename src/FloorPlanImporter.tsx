@@ -3,8 +3,15 @@ import BlueprintEditor from './BlueprintEditor'
 import ThreeFloorplannerViewer from './ThreeFloorplannerViewer'
 import { recognizeFloorPlanWithAi, type AiRecognitionResult } from './floorPlanAiRecognizer'
 
+function planView(plan:AiRecognitionResult['rawBlueprint']){
+  const points=plan.walls.flatMap(w=>[w.start,w.end])
+  const xs=points.map(p=>p[0]), zs=points.map(p=>p[1])
+  const x=Math.min(...xs)-1, z=Math.min(...zs)-1
+  return [x,z,Math.max(...xs)-x+1,Math.max(...zs)-z+1].join(' ')
+}
+
 /** Formats accepted by the floor-plan import workflow. */
-const ACCEPTED_MIME = '.rvt,.ifc,.skp,.dwg,.dxf,.pdf,.jpg,.jpeg,.png,image/jpeg,image/png,image/webp,application/pdf'
+const ACCEPTED_MIME = '.json,.rvt,.ifc,.skp,.dwg,.dxf,.pdf,.jpg,.jpeg,.png,image/jpeg,image/png,image/webp,application/pdf'
 
 const FORMAT_LABELS: Record<string, string> = {
   rvt: 'Autodesk Revit (.rvt)',
@@ -47,6 +54,7 @@ export interface ImportedPlanPayload {
   area: number
   beds: number
   baths: number
+  planId?:string
   planJson: string
   aiProvider?: string
   aiModel?: string
@@ -58,6 +66,7 @@ export default function FloorPlanImporter({ onComplete }: { onComplete?: (payloa
   const [stage, setStage] = useState<ImportStage>('upload')
   const [selectedProvider, setSelectedProvider] = useState<AiProviderOption>('auto')
   const [providerStatus, setProviderStatus] = useState<{ gemini: boolean; openai: boolean }>({ gemini: true, openai: true })
+  const [previewPalette,setPreviewPalette]=useState<import("./interior").Palette>({})
   const [file, setFile] = useState<File | null>(null)
   const [aiResult, setAiResult] = useState<AiRecognitionResult | null>(null)
   const [parseResult, setParseResult] = useState<ParseResult | null>(null)
@@ -84,6 +93,8 @@ export default function FloorPlanImporter({ onComplete }: { onComplete?: (payloa
   }, [])
 
   const handleFile = useCallback(async (f: File) => {
+    setPdfPreview(null)
+    setPreviewPalette({})
     setFile(f)
     setStage('parsing')
     setParseProgress(1)
@@ -129,6 +140,7 @@ export default function FloorPlanImporter({ onComplete }: { onComplete?: (payloa
         setStage('analysis')
       }, 1100)
     } catch (err) {
+      clearTimeout(t1); clearTimeout(t2); clearTimeout(t3)
       console.error('Recognition error:', err)
       setParseResult(null)
       setStage('upload')
@@ -163,12 +175,13 @@ export default function FloorPlanImporter({ onComplete }: { onComplete?: (payloa
 
   const handleSaveToProperties = useCallback(() => {
     if (!convertedPlan) return
-    const bedCount = aiResult?.rooms.filter(r => r.type === 'bedroom').length || 3
-    const bathCount = aiResult?.rooms.filter(r => r.type === 'bathroom').length || 2
+    const bedCount = aiResult?.rooms.filter(r => r.type === 'bedroom').length ?? 0
+    const bathCount = aiResult?.rooms.filter(r => r.type === 'bathroom').length ?? 0
     const cleanFileName = file?.name ? file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ') : 'Imported 3D Home'
     const title = cleanFileName.charAt(0).toUpperCase() + cleanFileName.slice(1)
     
     onComplete?.({
+      planId:aiResult?.planId,
       title: title || 'Imported 3D Home',
       area: aiResult?.totalAreaSqFt || 1450,
       beds: bedCount,
@@ -188,13 +201,13 @@ export default function FloorPlanImporter({ onComplete }: { onComplete?: (payloa
           <p className="eyebrow">FLOOR PLAN IMPORT HUB</p>
           <h2>Import any floor plan into 3D.</h2>
           <p className="fpi-subtitle">
-            Upload Revit, IFC, SketchUp, AutoCAD, PDF, or JPG floor plans to detect rooms, walls and openings — then convert into an editable 3D model.
+            Import a floor plan JSON in metres, or use recognition for images and PDFs. Export CAD files to PDF first. Check dimensions before planning furniture.
           </p>
         </div>
         <div className="fpi-supported">
           <p className="eyebrow">ALL SUPPORTED FORMATS</p>
           <div className="fpi-format-tags">
-            {['.RVT', '.IFC', '.SKP', '.DWG', '.DXF', '.PDF', '.JPG', '.PNG'].map(fmt => (
+            {['.JSON', '.RVT', '.IFC', '.SKP', '.DWG', '.DXF', '.PDF', '.JPG', '.PNG'].map(fmt => (
               <span key={fmt} className="fpi-format-tag">{fmt}</span>
             ))}
           </div>
@@ -335,10 +348,7 @@ export default function FloorPlanImporter({ onComplete }: { onComplete?: (payloa
                   <span className="fpi-el-badge">{el.type === 'room' ? '⊞' : el.type === 'opening' ? '◫' : '◇'}</span>
                   <div>
                     <b>{el.label}</b>
-                    <small>{el.type} · {(el.confidence * 100).toFixed(0)}% confidence</small>
-                  </div>
-                  <div className="fpi-confidence-bar">
-                    <i style={{ width: `${el.confidence * 100}%` }} />
+                    <small>{el.type}</small>
                   </div>
                 </div>
               ))}
@@ -368,17 +378,11 @@ export default function FloorPlanImporter({ onComplete }: { onComplete?: (payloa
               </div>
             ) : (
               <div className="fpi-preview-placeholder">
-                <div className="fpi-preview-wireframe">
-                  {parseResult.elements.filter(e => e.type === 'room').map((room, i) => (
-                    <div key={i} className="fpi-wireframe-room" style={{
-                      gridColumn: `${(i % 3) + 1}`,
-                      gridRow: `${Math.floor(i / 3) + 1}`,
-                    }}>
-                      <span>{room.label}</span>
-                    </div>
-                  ))}
-                </div>
-                <small>Schematic view of detected layout</small>
+                {aiResult&&<svg viewBox={planView(aiResult.rawBlueprint)} width="100%" height="340" aria-label="Imported room polygons">
+                  {aiResult.rawBlueprint.rooms.map((r,i)=><polygon key={i} points={r.polygon.map(p=>p.join(',')).join(' ')} fill="#cee2dc" stroke="#385a51" strokeWidth=".06"/>)}
+                  {aiResult.rawBlueprint.walls.map((w,i)=><line key={i} x1={w.start[0]} y1={w.start[1]} x2={w.end[0]} y2={w.end[1]} stroke="#172e29" strokeWidth={w.thickness||.14}/>)}
+                </svg>}
+                <small>Check the layout before conversion</small>
               </div>
             )}
 
@@ -400,7 +404,7 @@ export default function FloorPlanImporter({ onComplete }: { onComplete?: (payloa
             <div>
               <span className="fpi-success-badge">✓ 3DFloorplanner Geometry Ready</span>
               <h3>Generated 3D Home Structure</h3>
-              <p>Procedural walls, extruded floor geometries, and openings synthesized from Computer Vision architectural scan.</p>
+              <p>Check walls and openings against your source plan. Image-based dimensions are approximate.</p>
             </div>
             <div className="fpi-preview-actions">
               <button className="button" style={{ background: '#10b981' }} onClick={handleSaveToProperties}>
@@ -412,6 +416,7 @@ export default function FloorPlanImporter({ onComplete }: { onComplete?: (payloa
           </div>
           <div className="fpi-preview-canvas">
             <ThreeFloorplannerViewer 
+              palette={previewPalette} onPalette={setPreviewPalette}
               blueprint={aiResult?.rawBlueprint}
               plotDimensions={aiResult?.plotDimensions}
               totalAreaSqFt={aiResult?.totalAreaSqFt}
@@ -438,6 +443,8 @@ export default function FloorPlanImporter({ onComplete }: { onComplete?: (payloa
           </div>
           <div className="fpi-editing-canvas">
             <BlueprintEditor
+              propertyId={aiResult?.planId}
+              initialPalette={previewPalette}
               plan={convertedPlan}
               rawBlueprint={aiResult?.rawBlueprint}
               onSave={handleSaveToProperties}
@@ -448,4 +455,5 @@ export default function FloorPlanImporter({ onComplete }: { onComplete?: (payloa
     </section>
   )
 }
+
 

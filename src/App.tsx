@@ -68,7 +68,7 @@ function App() {
     if (page === 'upload') return <Upload user={user} onCreate={(property) => { updateStore({ ...store, properties: [property, ...store.properties] }); setSelectedId(property.id); setPage('dashboard'); notify('Property submitted for review.') }} />
     if (page === 'admin') return <Admin properties={store.properties} onUpdateStatus={(id, status) => { updateStore({ ...store, properties: store.properties.map(p => p.id === id ? { ...p, status } : p) }); notify(status === 'published' ? 'Listing approved and published.' : 'Listing moved to draft.') }} onOpen={openProperty} />
     if (page === 'import') return <FloorPlanImporter onComplete={(imported) => {
-      const newId = `prop-${Date.now()}`
+      const newId = imported.planId || `prop-${Date.now()}`
       const newProp: Property = {
         id: newId,
         title: imported.title,
@@ -435,7 +435,7 @@ function PropertyBlueprintPreview({ property, onTour, onEditor, onCalculator, on
         </div>
       </div>
       <div className="property-blueprint-canvas">
-        <BlueprintEditor
+        <BlueprintEditor key={property.id} propertyId={property.id}
           plan={property.blueprintPlan}
           rawBlueprint={property.rawBlueprint}
           onSave={onEditor}
@@ -446,4 +446,5 @@ function PropertyBlueprintPreview({ property, onTour, onEditor, onCalculator, on
 }
 
 export default App
+
 
