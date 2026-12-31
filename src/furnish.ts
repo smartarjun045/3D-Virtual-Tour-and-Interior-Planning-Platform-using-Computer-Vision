@@ -402,11 +402,56 @@ function createChair3D(color = 0xd97706): THREE.Group {
   seat.castShadow = true
   group.add(seat)
 
-  const back = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.45, 0.1), oakMat)
-  back.position.set(0, 0.65, -0.28)
-  back.castShadow = true
-  group.add(back)
-
+  const shell = new THREE.Mesh(
+    new THREE.CylinderGeometry(
+      0.41,
+      0.36,
+      0.49,
+      48,
+      1,
+      true,
+      Math.PI * 0.45,
+      Math.PI * 1.1,
+    ),
+    cushionMat,
+  )
+  shell.position.y = 0.641
+  cushionMat.side = THREE.DoubleSide
+  group.add(shell)
+  const rim = []
+  for (let i = 0; i <= 48; i++) {
+    const a = Math.PI * (0.45 + (1.1 * i) / 48)
+    rim.push(new THREE.Vector3(0.41 * Math.sin(a), 0.88, 0.41 * Math.cos(a)))
+  }
+  group.add(
+    new THREE.Mesh(
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rim), 48, 0.039, 8),
+      cushionMat,
+    ),
+  )
+  block(
+    group,
+    cushionMat,
+    0.52,
+    0.42,
+    0.22,
+    0,
+    0.705,
+    -0.209,
+    0.11,
+  ).rotation.x = -0.15
+  for (const side of [-1, 1])
+    block(
+      group,
+      cushionMat,
+      0.105,
+      0.29,
+      0.49,
+      side * 0.313,
+      0.59,
+      0.036,
+      0.052,
+    )
   const legGeo = new THREE.CylinderGeometry(0.025, 0.018, 0.38, 8)
   const offsets = [
     [-0.26, -0.26],
@@ -527,6 +572,22 @@ function createToilet3D(): THREE.Group {
   bowl.scale.set(0.8, 1, 1.2)
   bowl.castShadow = true
   group.add(bowl)
+  const seat = new THREE.Mesh(
+    new THREE.TorusGeometry(0.181, 0.029, 14, 40),
+    ceramicMat,
+  )
+  seat.rotation.x = Math.PI / 2
+  seat.scale.set(0.9, 1.38, 1)
+  seat.position.set(0, 0.44, 0.156)
+  group.add(seat)
+  const inset = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.145, 0.14, 0.01, 42),
+    new THREE.MeshStandardMaterial({ color: 0x95b1bb }),
+  )
+  inset.position.set(0, 0.421, 0.156)
+  inset.scale.z = 1.48
+  group.add(inset)
+  block(group, ceramicMat, 0.452, 0.04, 0.233, 0, 0.754, -0.15, 0.015)
 
   const tank = new THREE.Mesh(
     new THREE.BoxGeometry(0.44, 0.5, 0.22),
@@ -557,13 +618,23 @@ function createShowerCubicle3D(): THREE.Group {
   base.position.y = 0.05
   group.add(base)
 
-  const enclosure = new THREE.Mesh(
-    new THREE.BoxGeometry(1.1, 2.0, 1.1),
-    glassMat,
-  )
-  enclosure.position.y = 1.05
-  group.add(enclosure)
-
+  const frame = new THREE.MeshStandardMaterial({
+    color: '#3c4343',
+    metalness: 0.64,
+    roughness: 0.28,
+  })
+  for (const side of [-1, 1]) {
+    block(group, glassMat, 0.016, 2, 1.1, side * 0.54, 1.05, 0)
+    for (const z of [-0.54, 0.54])
+      block(group, frame, 0.025, 2, 0.025, side * 0.54, 1.05, z)
+    block(group, frame, 0.024, 0.035, 1.1, side * 0.54, 2.06, 0)
+  }
+  block(group, glassMat, 1.08, 2, 0.016, 0, 1.05, -0.54)
+  block(group, glassMat, 0.63, 2, 0.016, -0.22, 1.05, 0.54)
+  block(group, frame, 0.025, 0.34, 0.045, 0.045, 1, 0.55)
+  block(group, frame, 0.032, 1.28, 0.032, 0, 1.25, -0.45)
+  block(group, frame, 0.032, 0.032, 0.42, 0, 1.89, -0.25)
+  block(group, frame, 0.26, 0.035, 0.26, 0, 1.86, -0.05, 0.014)
   return group
 }
 
@@ -592,7 +663,31 @@ function createDesk3D(): THREE.Group {
   const l2 = new THREE.Mesh(legGeo, metalMat)
   l2.position.set(0.55, 0.36, 0)
   group.add(l2)
-
+  block(group, woodMat, 0.48, 0.19, 0.58, 0.27, 0.61, 0, 0.013)
+  block(group, metalMat, 0.15, 0.021, 0.02, 0.27, 0.615, 0.303, 0.009)
+  block(group, metalMat, 0.44, 0.02, 0.28, -0.17, 0.786, 0.07, 0.009)
+  block(
+    group,
+    metalMat,
+    0.44,
+    0.282,
+    0.021,
+    -0.17,
+    0.928,
+    -0.094,
+    0.01,
+  ).rotation.x = -0.16
+  block(
+    group,
+    new THREE.MeshStandardMaterial({ color: '#45605e' }),
+    0.411,
+    0.246,
+    0.008,
+    -0.17,
+    0.929,
+    -0.079,
+    0.003,
+  ).rotation.x = -0.16
   return group
 }
 
@@ -631,6 +726,7 @@ export function options(item: FurnitureItemData) {
 }
 export function initial(item: FurnitureItemData) {
   const name = item.name.toLowerCase()
+  if (item.category === 'table' && name === 'table') return 'Coffee'
   if (item.category === 'table')
     return /vanity/.test(name)
       ? 'Vanity'
@@ -999,7 +1095,7 @@ export function furnish(
       g = createFloorLamp3D()
       break
     case 'chair':
-      g = createChair3D()
+      g = createChair3D(/lounge/i.test(item.name) ? 0xa7553d : 0xad906c)
       break
     case 'bath':
       g = createBathtub3D()

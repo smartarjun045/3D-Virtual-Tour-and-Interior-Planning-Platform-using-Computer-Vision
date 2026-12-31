@@ -49,7 +49,7 @@ export default function BlueprintStudioEditor({
       <div className="editor-top">
         <div>
           <p className="eyebrow">
-            3D INTERIOR ADVISOR & STUDIO · {property.title.toUpperCase()}
+            INTERIOR STUDIO · {property.title.toUpperCase()}
           </p>
           <h2>Make the layout yours.</h2>
         </div>
@@ -87,7 +87,7 @@ export default function BlueprintStudioEditor({
           plan={property.blueprintPlan}
           rawBlueprint={property.rawBlueprint}
           initialAdvisorOpen={initialAdvisorOpen}
-          onSave={save}
+
         />
       </div>
     </section>

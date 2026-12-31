@@ -1,0 +1,73 @@
+from playwright.sync_api import sync_playwright
+from pathlib import Path
+from PIL import Image
+import os
+with sync_playwright() as pw:
+ b=pw.chromium.launch(executable_path=os.getenv('CHROMIUM'),args=['--enable-unsafe-swiftshader','--use-angle=swiftshader'])
+ p=b.new_page(viewport={'width':1366,'height':830})
+ errors=[]
+ p.on('pageerror',lambda e:errors.append(str(e)))
+ p.on('console',lambda m:print(m.text[:220]) if m.type in ['warning','error'] else None)
+ p.set_default_timeout(180000)
+ p.route("https://**/*",lambda r:r.fulfill(body=''))
+ p.goto(os.getenv('BASE_URL','http://127.0.0.1:5195/'))
+ def snap(name):
+  p.screenshot(path=name+'.jpg',quality=87)
+  assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),name+' overflow'
+  print(name,'passed')
+ def btn(name):p.get_by_role('button',name=name,exact=True).click()
+ snap('homepage')
+ btn('Next view')
+ assert 'bedroom.webp' in p.locator('a.uhd').get_attribute('href')
+ p.set_viewport_size({'width':390,'height':844})
+ snap('phonehome')
+ p.get_by_text('Sign in',exact=True).click()
+ p.get_by_label('Close',exact=True).wait_for()
+ snap('authmobile')
+ btn('Close')
+ p.set_viewport_size({'width':1280,'height':820})
+ p.get_by_text('Browse all 22 pieces',exact=False).click()
+ p.locator('.coll-grid button').first.wait_for()
+ assert p.locator('.coll-grid button').count()==22
+ p.wait_for_selector('canvas[data-materials=ready]')
+ snap('catalogue')
+ with p.expect_download() as shot:
+  btn('Save 4K')
+ with Image.open(shot.value.path()) as pic:
+  assert pic.size==(3840,2160)
+  assert pic.convert('L').getextrema()[1]-pic.convert('L').getextrema()[0]>75
+ print('4K export passed')
+ p.get_by_label('Search furniture').fill('Full Bed')
+ assert p.locator('.coll-grid button').count()==1
+ p.locator('.coll-grid button').first.click()
+ p.wait_for_selector('.product-view small')
+ snap('product')
+ p.locator('.piece select').nth(1).select_option('Single')
+ p.locator('.piece .place').click()
+ p.wait_for_selector('.home3d-panel')
+ def draft():return p.evaluate("JSON.parse(localStorage.getItem('home3d:v1:guided-sample'))")
+ p.wait_for_function("JSON.parse(localStorage.getItem('home3d:v1:guided-sample')).items.at(-1).name==='Full Bed'")
+ data=draft()
+ assert data['palette'][data['items'][-1]['id']]['style']=='Single'
+ btn('↶ Undo')
+ assert len(draft()['items'])==len(data['items'])-1
+ btn('↷ Redo')
+ assert len(draft()['items'])==len(data['items'])
+ btn('Style advisor')
+ p.locator('.scheme button').filter(has_text='Japandi').first.click()
+ snap('advisor')
+ btn('Apply Japandi finishes')
+ assert draft()['items']==data['items']
+ assert draft()['palette']['wall0']['color']=='#eee2d3'
+ btn('2D plan')
+ p.locator('.plan-surface select').select_option(index=1)
+ p.locator('.plan-surface polygon').first.click(position={'x':35,'y':25})
+ assert draft()['items'][0]['position']!=data['items'][0]['position']
+ snap('planview')
+ btn('3D tour')
+ p.set_viewport_size({'width':390,'height':844})
+ snap('tourmobile')
+ btn('Catalogue')
+ snap('cataloguemobile')
+ assert not errors,errors
+ print('all passed')

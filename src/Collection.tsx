@@ -1,0 +1,259 @@
+import { modelCard } from './catalogue'
+import { useState } from 'react'
+import type { CatalogItemDef } from './BlueprintEditor'
+import type { FurnitureItemData, Finish } from './furnish'
+import { initial, options } from './furnish'
+import ProductView from './ProductView'
+import type { ThreeDFloorplannerBlueprint as Plan } from './geminiService'
+
+export const schemes = {
+  Scandinavian: ['#f5eee2', '#849790', '#c69863', '#ece4d3'],
+  Japandi: ['#eee2d3', '#666d56', '#9a6240', '#ddc49d'],
+  Modern: ['#dfdfdb', '#374c56', '#a26243', '#ded5c7'],
+  Luxury: ['#ebe0cb', '#244b40', '#bb9450', '#d2b58b'],
+}
+export type Scheme = keyof typeof schemes
+export function finishFor(theme: Scheme, category: string): Finish {
+  const [, base, trim, soft] = schemes[theme]
+  if (['bed', 'sofa', 'chair', 'counter'].includes(category))
+    return { color: base, accent: soft }
+  if (['wardrobe', 'desk', 'tv'].includes(category)) return { color: trim }
+  if (category === 'rug') return { color: soft, accent: base }
+  return {}
+}
+export function Collection({
+  list,
+  mode,
+  rooms,
+  items,
+  theme,
+  apply,
+  close,
+  place,
+  initialProduct,
+}: {
+  list: CatalogItemDef[]
+  mode: 'catalogue' | 'advisor'
+  rooms: Plan['rooms']
+  items: FurnitureItemData[]
+  theme: Scheme
+  apply: (style: Scheme) => void
+  close: () => void
+  place: (product: CatalogItemDef, roomIndex: number, finish: Finish) => void
+  initialProduct?: number
+}) {
+  const [filter, setFilter] = useState('')
+  const [query, setQuery] = useState('')
+  const [index, setIndex] = useState(initialProduct ?? -1)
+  const [style, setStyle] = useState(theme)
+  const [budget, setBudget] = useState(0)
+  const [dest, setDest] = useState(0)
+  const [finish, edit] = useState<Finish>({})
+  const advisor = mode === 'advisor'
+  const item = list[index]
+  const roomNames = ['living', 'master', 'guest', 'bathroom', 'kitchen']
+  const labels = ['Living', 'Bedroom', 'Guest', 'Bath', 'Kitchen']
+  function open(i: number) {
+    const product = list[i]
+    const matcher = {
+      master: /bed|master|primary/,
+      guest: /guest/,
+      living: /hall|living|lounge/,
+      bathroom: /bath|powder/,
+      kitchen: /kitchen|dining/,
+    }[product.targetRoom]
+    setDest(
+      Math.max(
+        0,
+        rooms.findIndex((r) =>
+          matcher.test((r.name + ' ' + r.type).toLowerCase()),
+        ),
+      ),
+    )
+    edit(advisor ? finishFor(style, product.category) : {})
+    setIndex(i)
+  }
+  const ranked = list
+    .map((f, i) => {
+      const match = f.style === style
+      const available = items.some((x) => x.category === f.category)
+      return {
+        f,
+        i,
+        score: (match ? 3 : 0) + (available ? 0 : 2),
+        reason: match
+          ? 'Matches ' + style
+          : available
+            ? 'Alternative finish'
+            : 'New to your layout',
+      }
+    })
+    .filter(
+      ({ f }) =>
+        (!filter || filter === f.targetRoom) &&
+        (!budget || (f.price || 0) <= budget) &&
+        [f.name, f.description, f.category, f.tag]
+          .join(' ')
+          .toLowerCase()
+          .includes(query.trim().toLowerCase()),
+    )
+  if (advisor) ranked.sort((a, b) => b.score - a.score)
+  const candidate = item && {
+    ...item,
+    id: 'preview',
+    roomType: item.targetRoom,
+  }
+  return (
+    <aside
+      className="collection"
+      aria-label={advisor ? 'Recommendations' : 'Furniture catalogue'}
+    >
+      <div className="coll-title">
+        <b>
+          {item ? (
+            <button onClick={() => setIndex(-1)}>← Back to selection</button>
+          ) : advisor ? (
+            'Style advisor'
+          ) : (
+            'Furniture catalogue'
+          )}
+        </b>
+        <button aria-label="Close collection" onClick={close}>
+          ×
+        </button>
+      </div>
+      {item && candidate ? (
+        <div className="piece">
+          <ProductView item={item} finish={finish} />
+          <h3>{item.name}</h3>
+          <p>{item.description}</p>
+          <strong>
+            ₹{item.price?.toLocaleString('en-IN')} <small>estimated</small>
+          </strong>
+          <label>
+            Place in
+            <select value={dest} onChange={(e) => setDest(+e.target.value)}>
+              {rooms.map((r, i) => (
+                <option key={i} value={i}>
+                  {r.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Design
+            <select
+              value={finish.style || initial(candidate)}
+              onChange={(e) => edit({ ...finish, style: e.target.value })}
+            >
+              {options(candidate).map((o) => (
+                <option key={o}>{o}</option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Finish
+            <input
+              type="color"
+              value={finish.color || '#697c70'}
+              onChange={(e) => edit({ ...finish, color: e.target.value })}
+            />
+          </label>
+          <label>
+            Scale · {Math.round((finish.size || 1) * 100)}%
+            <input
+              type="range"
+              min=".5"
+              max="1.6"
+              step=".05"
+              value={finish.size || 1}
+              onChange={(e) => edit({ ...finish, size: +e.target.value })}
+            />
+          </label>
+          <button
+            className="place"
+            disabled={!rooms.length}
+            onClick={() => place(item, dest, finish)}
+          >
+            Add to room +
+          </button>
+        </div>
+      ) : (
+        <>
+          {advisor && (
+            <div className="scheme">
+              <p>
+                Choose a palette. Suggestions favour matching styles and pieces
+                missing from your layout.
+              </p>
+              <div>
+                {(Object.keys(schemes) as Scheme[]).map((s) => (
+                  <button
+                    key={s}
+                    aria-pressed={s === style}
+                    onClick={() => setStyle(s)}
+                  >
+                    <span>
+                      {schemes[s].map((c) => (
+                        <i key={c} style={{ background: c }} />
+                      ))}
+                    </span>
+                    {s}
+                  </button>
+                ))}
+              </div>
+              <button className="place" onClick={() => apply(style)}>
+                Apply {style} finishes
+              </button>
+            </div>
+          )}
+          <input
+            aria-label="Search furniture"
+            type="search"
+            placeholder="Search furniture and finishes"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <div className="coll-filters">
+            <select
+              aria-label="Category"
+              value={filter}
+              onChange={(e) => setFilter(e.target.value)}
+            >
+              <option value="">All rooms</option>
+              {roomNames.map((r, i) => (
+                <option key={r} value={r}>
+                  {labels[i]}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Budget per item"
+              value={budget}
+              onChange={(e) => setBudget(+e.target.value)}
+            >
+              <option value={0}>Any price</option>
+              {[10000, 25000, 50000, 75000].map((v) => (
+                <option key={v} value={v}>
+                  Up to ₹{v / 1000}k
+                </option>
+              ))}
+            </select>
+          </div>
+          <small>{ranked.length} pieces · Indicative prices</small>
+          <div className="coll-grid">
+            {ranked.map(({ f, i, reason }) => (
+              <button key={i} onClick={() => open(i)}>
+                <div style={modelCard(i)} />
+                <strong>{f.name}</strong>
+                <span>₹{f.price?.toLocaleString('en-IN')}</span>
+                {advisor && <small>{reason}</small>}
+              </button>
+            ))}
+          </div>
+          {!ranked.length && <p>No matches. Try a different room or price.</p>}
+        </>
+      )}
+    </aside>
+  )
+}

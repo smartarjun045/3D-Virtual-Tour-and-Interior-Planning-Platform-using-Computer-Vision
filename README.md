@@ -1,5 +1,19 @@
 # 3D Virtual Tour and Interior Planning Platform using Computer Vision
 
+## Explore the 4K design studio
+
+Choose **Enter 3D home** on the homepage to open an editable sample without signing in. Changes to the sample stay in the current browser. Use **Open 4K** to view the selected sample or **Save 4K** in the viewer to export your own 3840 × 2160 JPEG without controls. The export uses a 16:9 frame. On a portrait screen it includes a wider view.
+
+[Living room](public/tours/living.webp) · [Bedroom](public/tours/bedroom.webp) · [Kitchen](public/tours/kitchen.webp) · [Dusk](public/tours/night.webp) · [Complete plan](public/tours/plan.webp)
+
+![Furniture catalogue](docs/catalogue-4k.jpg)
+
+1. Choose **Catalogue** to search 22 pieces by room or indicative price. Select a piece to orbit its 3D model and inspect its approximate dimensions in centimetres.
+2. Set its room, style, finish and scale. Select **Add to room**, then use the 3D inspector to rotate or move it. On **2D plan**, choose the item and tap its new location inside a room.
+3. **Style advisor** ranks pieces using the chosen palette and categories missing from the design. Applying a palette changes finishes while preserving the placement and inventory. Use **Undo** or **Redo** for recent edits during the session.
+
+The supplied views are rendered samples. Image export resolution does not imply 4K source textures, measured architectural accuracy or photorealism. For release status and the browser checks, see [validation and acceptance](docs/validation.md).
+
 ## Walk through and customize a home
 
 Open a property and choose its tour. Drag to look around, then use WASD or hold the on-screen arrows to walk. Pick a room from the viewpoint menu to jump there. Choose **Entire home** for an overhead view and drag to orbit. Use the wheel or pinch to zoom.
@@ -27,6 +41,8 @@ JSON coordinates are [x, z] pairs in metres. Walls use start and end points. Roo
 Run `node interior.test.mjs` for import, opening, movement and furniture checks. Run `npm run build` for the TypeScript and Vite build.
 
 ### Recovery
+
+The version before the 4K studio is on [recovery/before-4k-studio-20261231](https://github.com/smartarjun045/3D-Virtual-Tour-and-Interior-Planning-Platform-using-Computer-Vision/tree/recovery/before-4k-studio-20261231) at `d31cc1e`.
 
 The first walkthrough version is on [recovery/before-pbr-20261231](https://github.com/smartarjun045/3D-Virtual-Tour-and-Interior-Planning-Platform-using-Computer-Vision/tree/recovery/before-pbr-20261231) at `6422af3`.
 

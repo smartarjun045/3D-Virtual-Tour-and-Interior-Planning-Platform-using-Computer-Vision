@@ -73,7 +73,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
     const userExists = users.find(u => u.email.toLowerCase() === signInEmail.trim().toLowerCase())
 
     if (!userExists) {
-      setErrorMsg(`No registered account found with email "${signInEmail.trim()}". Please switch to "Register (1st Time User)" tab above to create an account or sign in with Google/GitHub.`)
+      setErrorMsg(`No registered account found with email "${signInEmail.trim()}". Please switch to "Register" tab above to create an account or sign in with Google/GitHub.`)
       return
     }
 
@@ -205,7 +205,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
   }
 
   return (
-    <div style={{
+    <div className="account-shell" style={{
       minHeight: '100vh',
       width: '100%',
       background: 'linear-gradient(135deg, #090d16 0%, #0f172a 50%, #172033 100%)',
@@ -217,130 +217,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
       position: 'relative',
       overflow: 'hidden'
     }}>
-      {/* Background Decorative Glow Orbs */}
-      <div style={{
-        position: 'absolute',
-        top: '-10%',
-        left: '-5%',
-        width: '500px',
-        height: '500px',
-        borderRadius: '50%',
-        background: 'radial-gradient(circle, rgba(59, 130, 246, 0.22) 0%, rgba(0, 0, 0, 0) 70%)',
-        filter: 'blur(60px)',
-        pointerEvents: 'none'
-      }} />
-      <div style={{
-        position: 'absolute',
-        bottom: '-10%',
-        right: '-5%',
-        width: '550px',
-        height: '550px',
-        borderRadius: '50%',
-        background: 'radial-gradient(circle, rgba(168, 85, 247, 0.22) 0%, rgba(0, 0, 0, 0) 70%)',
-        filter: 'blur(60px)',
-        pointerEvents: 'none'
-      }} />
-
-      {/* Main Auth Container */}
-      <div style={{
-        display: 'flex',
-        flexDirection: 'row',
-        width: '100%',
-        maxWidth: '1040px',
-        minHeight: '620px',
-        background: 'rgba(15, 23, 42, 0.88)',
-        backdropFilter: 'blur(24px)',
-        border: '1px solid rgba(255, 255, 255, 0.12)',
-        borderRadius: '24px',
-        boxShadow: '0 25px 60px -12px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.06)',
-        overflow: 'hidden',
-        position: 'relative',
-        zIndex: 5
-      }}>
-        {/* Left Side: Brand Showcase & Verified Credentials */}
-        <div style={{
-          flex: '1 1 45%',
-          background: 'linear-gradient(150deg, rgba(30, 41, 59, 0.95), rgba(15, 23, 42, 0.98))',
-          padding: '44px 38px',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          borderRight: '1px solid rgba(255, 255, 255, 0.08)',
-          position: 'relative'
-        }}>
-          <div>
-            {/* Logo */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '28px' }}>
-              <div style={{
-                width: '38px',
-                height: '38px',
-                background: 'linear-gradient(135deg, #3b82f6, #06b6d4)',
-                borderRadius: '10px',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                boxShadow: '0 4px 12px rgba(59, 130, 246, 0.4)'
-              }}>
-                <span style={{ fontSize: '19px', fontWeight: 900, color: '#fff' }}>◫</span>
-              </div>
-              <span style={{ fontSize: '18px', fontWeight: 800, letterSpacing: '-0.3px', lineHeight: 1.2 }}>
-                3D Tour & Interior Planning <span style={{ color: '#38bdf8' }}>CV</span>
-              </span>
-            </div>
-
-            <p style={{
-              fontSize: '11px',
-              fontWeight: 800,
-              letterSpacing: '1.2px',
-              color: '#38bdf8',
-              textTransform: 'uppercase',
-              margin: '0 0 8px 0'
-            }}>
-              LIVE OAUTH 2.0 AUTHENTICATION
-            </p>
-            <h1 style={{ fontSize: '28px', fontWeight: 800, lineHeight: 1.25, margin: '0 0 14px 0', color: '#f8fafc' }}>
-              Real-time authorization with <span style={{ background: 'linear-gradient(135deg, #38bdf8, #c084fc)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent' }}>Google & GitHub</span>
-            </h1>
-            <p style={{ fontSize: '13.5px', color: '#94a3b8', lineHeight: 1.6, margin: '0 0 24px 0' }}>
-              Connect with your real identity to manage custom floor plans, style interior layouts in real-time 3D, and publish verified properties.
-            </p>
-
-            {/* Platform Highlights */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', marginTop: '12px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div style={{ width: '28px', height: '28px', borderRadius: '8px', background: 'rgba(56, 189, 248, 0.15)', color: '#38bdf8', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '14px', fontWeight: 800 }}>✓</div>
-                <span style={{ fontSize: '13px', color: '#cbd5e1' }}>Real-time 3D CAD architecture with draggable furniture</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div style={{ width: '28px', height: '28px', borderRadius: '8px', background: 'rgba(192, 132, 252, 0.15)', color: '#c084fc', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '14px', fontWeight: 800 }}>✦</div>
-                <span style={{ fontSize: '13px', color: '#cbd5e1' }}>Interior Design Advisor with Nordic, Japandi & Modern styles</span>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div style={{ width: '28px', height: '28px', borderRadius: '8px', background: 'rgba(52, 211, 153, 0.15)', color: '#34d399', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: '14px', fontWeight: 800 }}>↑</div>
-                <span style={{ fontSize: '13px', color: '#cbd5e1' }}>Computer Vision 2D-to-3D Floor Plan Recognition & Studio</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Security Guarantee Badge */}
-          <div style={{
-            marginTop: '28px',
-            display: 'flex',
-            alignItems: 'center',
-            gap: '12px',
-            padding: '12px 16px',
-            background: 'rgba(15, 23, 42, 0.6)',
-            borderRadius: '12px',
-            border: '1px solid rgba(255, 255, 255, 0.08)'
-          }}>
-            <span style={{ fontSize: '18px' }}>🛡️</span>
-            <div style={{ fontSize: '11px', color: '#94a3b8' }}>
-              <strong style={{ color: '#cbd5e1', display: 'block', marginBottom: '1px' }}>256-Bit SSL Encrypted Sessions</strong>
-              Production ready with official Google & GitHub OAuth client IDs.
-            </div>
-          </div>
-        </div>
-
+      <div className="account-wrap"><div className="account-image"><span>Tour &amp; Vision</span><h2>Make it yours.</h2><p>Bring in your plan, arrange the rooms and keep your designs in this browser.</p></div>
         {/* Right Side: Auth Form */}
         <div style={{
           flex: '1 1 55%',
@@ -375,6 +252,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
             </button>
           )}
 
+          <p className="local-warning">Demo workspace · Account information stays in this browser. Use test details only.</p>
           {/* Mode Switcher Tabs */}
           <div style={{
             display: 'flex',
@@ -416,7 +294,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
                 transition: 'all 0.2s ease'
               }}
             >
-              Register (1st Time User)
+              Register
             </button>
           </div>
 
@@ -644,7 +522,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
                 color: '#94a3b8'
               }}>
                 <div style={{ fontWeight: 700, color: '#38bdf8', marginBottom: '5px', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                  <span>🔑</span> Default Verified User Accounts:
+                  <span>🔑</span> Local demo accounts
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
                   <span><strong>Admin & Builder:</strong> <span style={{ color: '#f8fafc' }}>smartarjun045@gmail.com</span></span>
@@ -667,13 +545,13 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
                   </button>
                 </div>
                 <div style={{ color: '#64748b', fontSize: '10px', marginTop: '2px' }}>
-                  Real password for both: <strong style={{ color: '#cbd5e1' }}>Password@123</strong>
+                  Demo password: <strong style={{ color: '#cbd5e1' }}>Password@123</strong>
                 </div>
               </div>
             </form>
           )}
 
-          {/* Mode 2: Register (1st Time User) */}
+          {/* Mode 2: Register */}
           {mode === 'register' && (
             <form onSubmit={handleRegister} style={{ display: 'flex', flexDirection: 'column', gap: '11px' }}>
               <div>
@@ -1388,3 +1266,4 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
     </div>
   )
 }
+

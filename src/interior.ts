@@ -909,6 +909,56 @@ export function studio(
     renderer.shadowMap.needsUpdate = true
     invalidate()
   }
+  // Render the same camera in four tiles, independent of screen resolution.
+  // Limit the WebGL framebuffer to Full HD even on lower-memory phones.
+  async function photograph() {
+    if (canvas.dataset.materials !== 'ready')
+      throw Error('Materials are still loading. Please try again shortly.')
+    const out = document.createElement('canvas')
+    out.width = 3840
+    out.height = 2160
+    const ctx = out.getContext('2d', { alpha: false })
+    if (!ctx) throw Error('Unable to allocate a 4K image on this device.')
+    const size = renderer.getSize(new T.Vector2())
+    const aspect = camera.aspect
+    const ratio = renderer.getPixelRatio()
+    const before = camera.position.clone()
+    const shot = camera.clone()
+    if (!walking && aspect > 16 / 9)
+      shot.position
+        .sub(controls.target)
+        .multiplyScalar((aspect * 9) / 16)
+        .add(controls.target)
+    try {
+      renderer.setPixelRatio(1)
+      renderer.setSize(1920, 1080, false)
+      if (
+        canvas.width !== 1920 ||
+        canvas.height !== 1080 ||
+        renderer.getContext().isContextLost()
+      )
+        throw Error('4K capture unavailable on this device.')
+      for (let y = 0; y < 2160; y += 1080)
+        for (let x = 0; x < 3840; x += 1920) {
+          shot.setViewOffset(3840, 2160, x, y, 1920, 1080)
+          renderer.render(scene, shot)
+          ctx.drawImage(canvas, x, y)
+        }
+    } finally {
+      renderer.setPixelRatio(ratio)
+      renderer.setSize(size.x, size.y, false)
+      camera.position.copy(before)
+      invalidate()
+    }
+    return new Promise<Blob>((resolve, reject) =>
+      out.toBlob(
+        (blob) =>
+          blob ? resolve(blob) : reject(Error('Image export failed.')),
+        'image/jpeg',
+        0.96,
+      ),
+    )
+  }
   function dispose() {
     events.abort()
     resize.disconnect()
@@ -929,5 +979,5 @@ export function studio(
     sun.shadow.dispose()
     renderer.dispose()
   }
-  return { rebuild, view, key, light, quality, dispose }
+  return { rebuild, view, key, light, quality, photograph, dispose }
 }

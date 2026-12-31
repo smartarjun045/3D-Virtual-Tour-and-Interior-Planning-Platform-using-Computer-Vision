@@ -11,6 +11,7 @@ import './interior.css'
 export type { FurnitureItemData } from './furnish'
 import type { ThreeDFloorplannerBlueprint } from './geminiService'
 interface Props {
+  focus?: { id: string; index: number }
   blueprint?: ThreeDFloorplannerBlueprint | null
   plotDimensions?: string
   totalAreaSqFt?: number
@@ -30,6 +31,7 @@ interface Props {
 
 const empty: FurnitureItemData[] = []
 export default function ThreeFloorplannerViewer({
+  focus,
   blueprint: bp,
   furnitureList = empty,
   onOpenFullCadStudio,
@@ -48,6 +50,30 @@ export default function ThreeFloorplannerViewer({
   const [room, setRoom] = useState(walk && bp?.rooms.length ? 0 : -1)
   const [immersive, setImmersive] = useState(false)
   const [detail, setDetail] = useState(() => window.innerWidth >= 740)
+  const [capturing, setCapturing] = useState(false)
+  async function export4K() {
+    if (!engine.current || capturing) return
+    setCapturing(true)
+    try {
+      const blob = await engine.current.photograph()
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(blob)
+      link.download =
+        'Home-' +
+        (bp?.rooms[room]?.name || 'Overview').replace(/[^a-z0-9]+/gi, '-') +
+        '-' +
+        (evening ? 'Dusk' : 'Day') +
+        '-4K.jpg'
+      link.click()
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+    } catch (e) {
+      window.alert(
+        e instanceof Error ? e.message : 'Unable to export the image.',
+      )
+    } finally {
+      setCapturing(false)
+    }
+  }
   const [evening, setEvening] = useState(false)
   useEffect(() => {
     if (!bp || !canvas.current) return
@@ -70,6 +96,12 @@ export default function ThreeFloorplannerViewer({
   )
   useEffect(() => engine.current?.view(room), [bp, room])
   useEffect(() => engine.current?.light(evening), [bp, evening])
+  useEffect(() => {
+    if (!focus) return
+    setImmersive(false)
+    select(focus.id)
+    setRoom(focus.index)
+  }, [focus])
   if (!bp) return <p>Import a floor plan to start the walkthrough.</p>
   if (error)
     return <p>3D requires WebGL 2. Enable hardware acceleration and reload.</p>
@@ -211,6 +243,9 @@ export default function ThreeFloorplannerViewer({
           }}
         >
           ⛶ Full
+        </button>
+        <button className="capture4k" disabled={capturing} onClick={export4K}>
+          {capturing ? 'Rendering…' : 'Save 4K'}
         </button>
         {onOpenFullCadStudio && (
           <button onClick={onOpenFullCadStudio}>Open studio</button>
