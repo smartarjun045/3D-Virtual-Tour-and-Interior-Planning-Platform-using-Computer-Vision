@@ -72,11 +72,14 @@ export default function Showcase({
             <img
               key={key}
               className={key === 'plan' ? 'plan-picture' : ''}
-              src={'/tours/' + key + '-sm.webp'}
+              src={import.meta.env.BASE_URL + 'tours/' + key + '-sm.webp'}
               srcSet={
-                '/tours/' +
+                import.meta.env.BASE_URL +
+                'tours/' +
                 key +
-                '-sm.webp 1360w, /tours/' +
+                '-sm.webp 1360w, ' +
+                import.meta.env.BASE_URL +
+                'tours/' +
                 key +
                 '.webp 3840w'
               }
@@ -124,7 +127,10 @@ export default function Showcase({
               aria-pressed={slide === i}
               onClick={() => setSlide(i)}
             >
-              <img src={'/tours/' + id + '-sm.webp'} alt="" />
+              <img
+                src={import.meta.env.BASE_URL + 'tours/' + id + '-sm.webp'}
+                alt=""
+              />
               <span>
                 <small>0{i + 1}</small>
                 {label}

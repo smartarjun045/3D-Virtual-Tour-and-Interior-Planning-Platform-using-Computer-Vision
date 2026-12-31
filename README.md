@@ -40,6 +40,12 @@ JSON coordinates are [x, z] pairs in metres. Walls use start and end points. Roo
 
 Run `node interior.test.mjs` for import, opening, movement and furniture checks. Run `npm run build` for the TypeScript and Vite build.
 
+### GitHub Pages deployment
+
+The GitHub Actions workflow builds and deploys the production site to the repository's Pages URL on every push to `main`. In **Settings → Pages**, set the build and deployment source to **GitHub Actions**. The local development server continues to use `/`; the Pages build includes the repository subpath in its scripts and public asset URLs.
+
+GitHub Pages hosts only the frontend. Floor-plan recognition and model-metrics API requests require a separately deployed backend; configure a reachable API service before using those features on the deployed site.
+
 ### Recovery
 
 The version before the 4K studio is on [recovery/before-4k-studio-20261231](https://github.com/smartarjun045/3D-Virtual-Tour-and-Interior-Planning-Platform-using-Computer-Vision/tree/recovery/before-4k-studio-20261231) at `d31cc1e`.

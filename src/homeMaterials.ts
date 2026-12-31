@@ -10,7 +10,7 @@ const channels = {
 }
 export type HomeAssets = ReturnType<typeof loadHomeAssets>
 export function loadHomeAssets(ready: () => void) {
-  const root = '/interior/'
+  const root = import.meta.env.BASE_URL + 'interior/'
   const loader = new T.TextureLoader()
   const meshes = new GLTFLoader()
   const models = new Map<string, T.Group>()
