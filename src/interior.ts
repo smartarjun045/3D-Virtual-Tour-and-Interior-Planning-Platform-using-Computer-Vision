@@ -1,3 +1,4 @@
+import { playback, sequence, type Shot } from './cinematic'
 import { gallery, defaultArt } from './gallery'
 import { loadHomeAssets } from './homeMaterials'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
@@ -187,6 +188,10 @@ export function studio(
   canvas: HTMLCanvasElement,
   plan: Plan,
   select: (id: string) => void,
+  report: (
+    index: number,
+    mode: 'manual' | 'playing' | 'paused' | 'waiting' | 'blocked',
+  ) => void = () => {},
 ) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true })
   renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75))
@@ -287,6 +292,7 @@ export function studio(
     }
     rebuild(itemsNow, paletteNow)
     canvas.dataset.materials = 'ready'
+    if (waiting) startTour()
   })
   function map(kind: string) {
     const loaded = assets.maps.get(kind)
@@ -329,6 +335,7 @@ export function studio(
   }
 
   function rebuild(items: FurnitureItemData[], palette: Palette) {
+    if (advance) manual()
     itemsNow = items
     paletteNow = palette
     clear(model)
@@ -597,7 +604,19 @@ export function studio(
               0.012,
             )
           }
-          if (spec.style !== 'Closed') continue
+          if (spec.style !== 'Closed') {
+            // The open leaf projects into the room perpendicular to the frame.
+            const hinge = at - width / 2
+            barriers.push({
+              x: x + cos * hinge + (sin * width) / 2,
+              z: z + sin * hinge - (cos * width) / 2,
+              cos: -sin,
+              sin: cos,
+              w: width,
+              d: 0.055,
+            })
+            continue
+          }
         } else {
           block(wall, paint, w, bottom, d, at, bottom / 2, 0)
           block(frame, trim, w + 0.12, 0.065, d + 0.19, 0, bottom, 0)
@@ -713,32 +732,92 @@ export function studio(
     invalidate()
   }
 
+  function roomSpot(index: number) {
+    const poly = plan.rooms[index].polygon
+    const box = new T.Box2().setFromPoints(poly.map((p) => new T.Vector2(...p)))
+    const mid = box.getCenter(new T.Vector2())
+    const size = box.getSize(new T.Vector2())
+    let best = Infinity
+    let spot = { x: mid.x, z: mid.y }
+    for (let i = 1; i < 20; i++)
+      for (let j = 1; j < 20; j++) {
+        const x = box.min.x + (size.x * i) / 20,
+          z = box.min.y + (size.y * j) / 20
+        const score = Math.hypot(i - 15, j - 17)
+        if (score < best && inside(x, z, poly) && clearPath(x, z, barriers)) {
+          spot = { x, z }
+          best = score
+        }
+      }
+    return {
+      ...spot,
+      index,
+      yaw: Math.atan2(spot.x - mid.x, spot.z - mid.y),
+      valid: Number.isFinite(best),
+    }
+  }
+  let advance: ReturnType<typeof playback> | undefined
+  let paused = false,
+    waiting = false,
+    shown = -1
+  function manual() {
+    if (!advance && !waiting) return
+    advance = undefined
+    waiting = paused = false
+    canvas.style.filter = ''
+    const here = plan.rooms.findIndex((r) =>
+      inside(camera.position.x, camera.position.z, r.polygon),
+    )
+    report(here >= 0 ? here : shown, 'manual')
+    invalidate()
+  }
+  function pauseTour() {
+    if (!advance) return
+    paused = !paused
+    report(shown, paused ? 'paused' : 'playing')
+  }
+  function startTour() {
+    stop()
+    if (canvas.dataset.materials !== 'ready') {
+      waiting = true
+      report(-1, 'waiting')
+      return
+    }
+    waiting = false
+    const shots: Shot[] = []
+    plan.rooms.forEach((r, i) => {
+      if (r.polygon.length < 3) return
+      const spot = roomSpot(i)
+      if (spot.valid) shots.push(spot)
+    })
+    if (!shots.length) {
+      report(-1, 'blocked')
+      return
+    }
+    const free = (x: number, z: number) =>
+      x >= extent.min.x &&
+      x <= extent.max.x &&
+      z >= extent.min.y &&
+      z <= extent.max.y &&
+      clearPath(x, z, barriers)
+    const cues = sequence(shots, free, Math.max(span.x, span.y))
+    view(shots[0].index)
+    advance = playback(cues)
+    paused = false
+    shown = shots[0].index
+    report(shown, 'playing')
+  }
   function view(index: number) {
+    manual()
     renderer.shadowMap.needsUpdate = true
     walking = index >= 0 && !!plan.rooms[index]?.polygon.length
     controls.enabled = !walking
     ceiling.visible = garden.visible = walking
     stop()
     if (walking) {
-      const poly = plan.rooms[index].polygon
-      const box = new T.Box2().setFromPoints(
-        poly.map((p) => new T.Vector2(...p)),
-      )
-      const mid = box.getCenter(new T.Vector2())
-      const size = box.getSize(new T.Vector2())
-      let best = Infinity
-      camera.position.set(mid.x, eyeHeight, mid.y)
-      for (let i = 1; i < 20; i++)
-        for (let j = 1; j < 20; j++) {
-          const x = box.min.x + (size.x * i) / 20,
-            z = box.min.y + (size.y * j) / 20
-          const score = Math.hypot(i - 15, j - 17)
-          if (score < best && inside(x, z, poly) && clearPath(x, z, barriers)) {
-            camera.position.set(x, eyeHeight, z)
-            best = score
-          }
-        }
-      yaw = Math.atan2(camera.position.x - mid.x, camera.position.z - mid.y)
+      const spot = roomSpot(index)
+      camera.position.set(spot.x, eyeHeight, spot.z)
+      yaw = spot.yaw
       camera.rotation.set(0, yaw, 0, 'YXZ')
       camera.fov = walkFov()
     } else {
@@ -779,6 +858,7 @@ export function studio(
     'pointerdown',
     (e) => {
       if (!e.isPrimary || e.button !== 0) return
+      manual()
       canvas.focus({ preventScroll: true })
       canvas.setPointerCapture(e.pointerId)
       drag = { x: e.clientX, y: e.clientY, id: e.pointerId, moved: false }
@@ -844,6 +924,7 @@ export function studio(
   document.addEventListener('visibilitychange', stop, opts)
   window.addEventListener('blur', stop, opts)
   function key(k: string, down: boolean) {
+    if (down) manual()
     if (down) keys.add(k)
     else keys.delete(k)
   }
@@ -883,7 +964,27 @@ export function studio(
   let last = 0
   renderer.setAnimationLoop((now) => {
     const dt = Math.min(0.05, (now - last) / 1000)
+    const previousTime = last
     last = now
+    if (advance && !paused && !document.hidden) {
+      const pose = advance(
+        Math.min(0.15, Math.max(0, (now - previousTime) / 1000)),
+      )
+      yaw = pose.yaw
+      camera.position.set(pose.x, eyeHeight, pose.z)
+      canvas.style.filter = pose.fade
+        ? 'brightness(' + (1 - pose.fade) + ')'
+        : ''
+      const here = plan.rooms.findIndex((r) =>
+        inside(pose.x, pose.z, r.polygon),
+      )
+      if (here >= 0 && here !== shown) {
+        shown = here
+        report(shown, 'playing')
+      }
+      invalidate()
+      if (pose.done) manual()
+    }
     if (walking && keys.size) {
       const axis = (a: string, b: string) =>
         Number(keys.has(a)) - Number(keys.has(b))
@@ -1010,5 +1111,16 @@ export function studio(
     sun.shadow.dispose()
     renderer.dispose()
   }
-  return { rebuild, view, key, light, quality, photograph, dispose }
+  return {
+    startTour,
+    pauseTour,
+    manual,
+    rebuild,
+    view,
+    key,
+    light,
+    quality,
+    photograph,
+    dispose,
+  }
 }

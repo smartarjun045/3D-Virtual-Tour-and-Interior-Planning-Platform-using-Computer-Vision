@@ -48,6 +48,9 @@ export default function ThreeFloorplannerViewer({
   const [id, select] = useState('')
   const [error, setError] = useState(false)
   const [room, setRoom] = useState(walk && bp?.rooms.length ? 0 : -1)
+  const [tour, setTour] = useState({ index: -1, mode: 'manual' })
+  const keepPosition = useRef<number | null>(null)
+  const touring = ['waiting', 'paused', 'playing'].includes(tour.mode)
   const [immersive, setImmersive] = useState(false)
   const [detail, setDetail] = useState(() => window.innerWidth >= 740)
   const [capturing, setCapturing] = useState(false)
@@ -78,7 +81,14 @@ export default function ThreeFloorplannerViewer({
   useEffect(() => {
     if (!bp || !canvas.current) return
     try {
-      const instance = studio(canvas.current, bp, select)
+      setTour({ index: -1, mode: 'manual' })
+      const instance = studio(canvas.current, bp, select, (index, mode) => {
+        setTour({ index, mode })
+        if (mode === 'manual' && index >= 0) {
+          keepPosition.current = index
+          setRoom(index)
+        }
+      })
       engine.current = instance
       setDetail(instance.quality(detail))
       return () => {
@@ -94,10 +104,17 @@ export default function ThreeFloorplannerViewer({
     () => engine.current?.rebuild(furnitureList, finishes),
     [bp, furnitureList, finishes],
   )
-  useEffect(() => engine.current?.view(room), [bp, room])
+  useEffect(() => {
+    if (keepPosition.current !== room) engine.current?.view(room)
+    keepPosition.current = null
+  }, [bp, room])
+  useEffect(() => {
+    keepPosition.current = null
+  }, [tour.mode])
   useEffect(() => engine.current?.light(evening), [bp, evening])
   useEffect(() => {
     if (!focus) return
+    engine.current?.manual()
     setImmersive(false)
     select(focus.id)
     setRoom(focus.index)
@@ -183,75 +200,107 @@ export default function ThreeFloorplannerViewer({
         tabIndex={0}
         aria-label="3D home. Drag sideways to turn at eye level. Select a room to walk."
       />
-      <div className="home3d-bar">
-        <select
-          aria-label="Viewpoint"
-          value={room}
-          onChange={(e) => {
-            select('')
-            setRoom(+e.target.value)
-          }}
-        >
-          <option value={-1}>Entire home</option>
-          {bp.rooms.map((r, i) => (
-            <option key={i} value={i}>
-              Walk · {r.name}
-            </option>
-          ))}
-        </select>
-        <select
-          aria-label="Customize"
-          value={target ? id : ''}
-          onChange={(e) => {
-            const selected = e.target.value
-            const object = furnitureList.find((f) => f.id === selected)
-            const index = bp.rooms.findIndex((r) => r.name === object?.roomType)
-            if (room >= 0 && index >= 0 && room !== index) setRoom(index)
-            select(selected)
-          }}
-        >
-          <option value="">Customize</option>
-          {targets.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </select>
-        <button onClick={() => setEvening(!evening)}>
-          {evening ? 'Daylight' : 'Dusk'}
-        </button>
-        <button onClick={() => engine.current?.view(room)}>Recenter</button>
-        <button
-          aria-pressed={detail}
-          title="Ambient occlusion when stationary"
-          onClick={() => setDetail(engine.current?.quality(!detail) ?? false)}
-        >
-          {detail ? 'High detail' : 'Standard'}
-        </button>
-        <button
-          onClick={() => {
-            select('')
-            setImmersive(true)
-          }}
-        >
-          Hide controls
-        </button>
-        <button
-          onClick={(e) => {
-            if (document.fullscreenElement) void document.exitFullscreen()
-            else void e.currentTarget.closest('.home3d')?.requestFullscreen?.()
-          }}
-        >
-          ⛶ Full
-        </button>
-        <button className="capture4k" disabled={capturing} onClick={export4K}>
-          {capturing ? 'Rendering…' : 'Save 4K'}
-        </button>
-        {onOpenFullCadStudio && (
-          <button onClick={onOpenFullCadStudio}>Open studio</button>
-        )}
-      </div>
-      {target && (
+      {touring && (
+        <div className="cinema-controls">
+          <span aria-live="polite">
+            {tour.index < 0 ? 'Preparing tour…' : bp.rooms[tour.index]?.name}
+          </span>
+          {tour.mode !== 'waiting' && (
+            <button onClick={() => engine.current?.pauseTour()}>
+              {tour.mode === 'paused' ? 'Resume tour' : 'Pause tour'}
+            </button>
+          )}
+          <button onClick={() => engine.current?.manual()}>Manual walk</button>
+        </div>
+      )}
+      {!touring && (
+        <div className="home3d-bar">
+          <button
+            className="cinema-start"
+            onClick={() => {
+              select('')
+              engine.current?.startTour()
+            }}
+          >
+            ▶ Auto tour
+          </button>
+          {tour.mode === 'blocked' && (
+            <span role="status">
+              No clear viewpoint. Move furniture in the 2D plan.
+            </span>
+          )}
+          <select
+            aria-label="Viewpoint"
+            value={room}
+            onChange={(e) => {
+              select('')
+              setRoom(+e.target.value)
+            }}
+          >
+            <option value={-1}>Entire home</option>
+            {bp.rooms.map((r, i) => (
+              <option key={i} value={i}>
+                Walk · {r.name}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Customize"
+            value={target ? id : ''}
+            onChange={(e) => {
+              const selected = e.target.value
+              const object = furnitureList.find((f) => f.id === selected)
+              const index = bp.rooms.findIndex(
+                (r) => r.name === object?.roomType,
+              )
+              if (room >= 0 && index >= 0 && room !== index) setRoom(index)
+              select(selected)
+            }}
+          >
+            <option value="">Customize</option>
+            {targets.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
+          <button onClick={() => setEvening(!evening)}>
+            {evening ? 'Daylight' : 'Dusk'}
+          </button>
+          <button onClick={() => engine.current?.view(room)}>Recenter</button>
+          <button
+            aria-pressed={detail}
+            title="Ambient occlusion when stationary"
+            onClick={() => setDetail(engine.current?.quality(!detail) ?? false)}
+          >
+            {detail ? 'High detail' : 'Standard'}
+          </button>
+          <button
+            onClick={() => {
+              select('')
+              setImmersive(true)
+            }}
+          >
+            Hide controls
+          </button>
+          <button
+            onClick={(e) => {
+              if (document.fullscreenElement) void document.exitFullscreen()
+              else
+                void e.currentTarget.closest('.home3d')?.requestFullscreen?.()
+            }}
+          >
+            ⛶ Full
+          </button>
+          <button className="capture4k" disabled={capturing} onClick={export4K}>
+            {capturing ? 'Rendering…' : 'Save 4K'}
+          </button>
+          {onOpenFullCadStudio && (
+            <button onClick={onOpenFullCadStudio}>Open studio</button>
+          )}
+        </div>
+      )}
+      {!touring && target && (
         <div className="home3d-panel">
           <div>
             <strong>{target.name}</strong>
@@ -365,7 +414,7 @@ export default function ThreeFloorplannerViewer({
           </div>
         </div>
       )}
-      {room >= 0 && (
+      {!touring && room >= 0 && (
         <div className="home3d-pad">
           {['KeyW', 'KeyA', 'KeyS', 'KeyD'].map((k, i) => (
             <button
@@ -384,7 +433,7 @@ export default function ThreeFloorplannerViewer({
           ))}
         </div>
       )}
-      {!target && (
+      {!touring && !target && (
         <span className="home3d-tip">
           {room < 0
             ? 'Drag to orbit · Scroll or pinch to zoom · Select a room to walk'

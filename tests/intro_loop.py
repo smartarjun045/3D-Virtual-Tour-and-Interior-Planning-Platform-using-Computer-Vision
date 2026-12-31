@@ -15,7 +15,7 @@ with sync_playwright() as pw:
             if(entries.length===6){observer.disconnect();resolve(entries)}
         })
         observer.observe(title,{subtree:true,characterData:true,childList:true})
-        setTimeout(()=>resolve(entries),10000)
+        setTimeout(()=>resolve(entries),18000)
     })""")
     expected=['Living room','Primary suite','Kitchen & dining','Evening light','Whole home']
     i=expected.index(sequence[0])

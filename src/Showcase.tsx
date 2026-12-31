@@ -49,7 +49,7 @@ export default function Showcase({
     if (paused) return
     const timer = window.setInterval(() => {
       if (!document.hidden) setSlide((i) => (i + 1) % images.length)
-    }, 1000)
+    }, 2500)
     return () => window.clearInterval(timer)
   }, [paused])
   const title = images[slide][1]

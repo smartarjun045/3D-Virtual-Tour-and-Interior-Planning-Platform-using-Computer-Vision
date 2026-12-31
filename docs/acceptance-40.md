@@ -6,8 +6,9 @@ Record the build, reviewer, device, browser, date and result for each task. Log 
 
 | Task | Expected result | Reviewer result |
 |---|---|---|
-| Watch the homepage for six seconds | Five views repeat in order at one-second intervals. No product grid or Open 4K control | Pending |
+| Watch the homepage for fourteen seconds | Five views repeat in order at 2.5-second intervals. No product grid or Open 4K control | Pending |
 | Enter a room, drag vertically and release, then move the mouse | Eye height stays fixed and the horizon stays level. Horizontal drag turns only while held | Pending |
+| Select Auto tour and pause in the second room | Camera pans at eye level, pauses, resumes and returns to manual control on movement input | Pending |
 | Choose Enter 3D home, open Catalogue, then each room filter | 40 total, 14 living, 7 bedroom, 6 guest, 6 kitchen and 7 bathroom pieces | Pending |
 | Select a washer, rotate the preview and change the finish | Door, drum and controls remain visible. The body changes colour | Pending |
 | Add the washer to a bathroom and reload the sample | The item keeps its location and finish | Pending |

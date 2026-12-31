@@ -179,3 +179,34 @@
     max-height: calc(100% - 275px);
   }
 }
+.home3d .cinema-start {
+  background: #b83c0e;
+  color: #fff;
+}
+.cinema-controls {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  width: max-content;
+  max-width: calc(100% - 24px);
+  padding: 8px 12px;
+  border: 1px solid #ffffff45;
+  border-radius: 12px;
+  background: #14221fec;
+  color: #fff;
+}
+.cinema-controls span {
+  font-weight: 600;
+  text-align: center;
+}
+@container (max-width:530px) {
+  .cinema-controls span {
+    width: 100%;
+  }
+}
