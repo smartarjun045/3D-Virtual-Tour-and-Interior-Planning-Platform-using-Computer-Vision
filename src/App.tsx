@@ -27,7 +27,7 @@ const pageTitles: Partial<Record<Page, { eyebrow: string; title: string }>> = {
   dashboard: { eyebrow: 'WORKSPACE', title: 'Welcome' }, upload: { eyebrow: 'NEW LISTING', title: 'Turn a plan into an experience' },
   explore: { eyebrow: 'DISCOVER', title: 'Find the space that fits' }, calculator: { eyebrow: 'FINANCE', title: 'Plan your purchase' }, admin: { eyebrow: 'ADMINISTRATION', title: 'Keep the marketplace trusted' },
   import: { eyebrow: 'FLOOR PLAN IMPORT', title: 'Bring your floor plan to life' }, advisor: { eyebrow: 'INTERIOR DESIGN ADVISOR', title: 'Design with smart suggestions' },
-  auth: { eyebrow: 'AUTHENTICATION', title: 'Join 3D Virtual Tour and Interior Planning Platform using Computer Vision' },
+  auth: { eyebrow: 'AUTHENTICATION', title: '3D Interior Planning Platform' },
 }
 
 const roles: { role: Role; copy: string; icon: string }[] = [

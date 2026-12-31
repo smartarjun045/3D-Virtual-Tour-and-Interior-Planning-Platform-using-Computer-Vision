@@ -1,5 +1,6 @@
 import type { Role, User } from './types'
 import { saveRegisteredUser } from './data'
+import { API_BASE_URL, apiUrl } from './api'
 
 export const GOOGLE_CLIENT_ID =
   import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() || ''
@@ -98,5 +99,109 @@ export async function triggerGoogleOAuth(selectedRole: Role = 'buyer'): Promise<
     } catch (error) {
       reject(error instanceof Error ? error : new Error('Google sign-in could not be started.'))
     }
+  })
+}
+
+export async function triggerGitHubOAuth(selectedRole: Role = 'buyer'): Promise<User> {
+  if (selectedRole === 'admin') {
+    throw new Error('Administrator access must be assigned by the platform owner.')
+  }
+  if (!API_BASE_URL) {
+    throw new Error(
+      'GitHub sign-in needs the deployed API. Deploy the backend and set the VITE_API_BASE_URL GitHub Actions variable.',
+    )
+  }
+
+  let apiOrigin: string
+  try {
+    apiOrigin = new URL(API_BASE_URL).origin
+  } catch {
+    throw new Error('The configured API URL is invalid. Check VITE_API_BASE_URL.')
+  }
+
+  return new Promise((resolve, reject) => {
+    const popup = window.open(
+      apiUrl(`/api/auth/github/start?role=${encodeURIComponent(selectedRole)}`),
+      'github_oauth_popup',
+      'width=540,height=660,popup=yes',
+    )
+    if (!popup) {
+      reject(new Error('The GitHub sign-in popup was blocked. Allow popups and retry.'))
+      return
+    }
+
+    let closedTimer = 0
+    let timeoutTimer = 0
+    const cleanup = () => {
+      window.removeEventListener('message', handleMessage)
+      window.clearInterval(closedTimer)
+      window.clearTimeout(timeoutTimer)
+    }
+    const fail = (message: string) => {
+      cleanup()
+      if (!popup.closed) popup.close()
+      reject(new Error(message))
+    }
+    const handleMessage = (event: MessageEvent<unknown>) => {
+      if (
+        event.origin !== apiOrigin ||
+        event.source !== popup ||
+        !event.data ||
+        typeof event.data !== 'object'
+      ) {
+        return
+      }
+
+      const message = event.data as Record<string, unknown>
+      if (message.type !== 'smartestate:github-auth') return
+      if (typeof message.error === 'string') {
+        fail(message.error)
+        return
+      }
+      if (!message.profile || typeof message.profile !== 'object') {
+        fail('GitHub returned an invalid account profile. Please retry.')
+        return
+      }
+
+      const profile = message.profile as Record<string, unknown>
+      if (
+        typeof profile.id !== 'string' ||
+        typeof profile.name !== 'string' ||
+        typeof profile.email !== 'string' ||
+        profile.role !== selectedRole ||
+        profile.provider !== 'github'
+      ) {
+        fail('GitHub returned an invalid account profile. Please retry.')
+        return
+      }
+
+      const initials =
+        profile.name
+          .split(/\s+/)
+          .map((word) => word[0]?.toUpperCase() || '')
+          .join('')
+          .slice(0, 2) || 'GH'
+      const user: User = {
+        id: profile.id,
+        name: profile.name,
+        email: profile.email,
+        role: selectedRole,
+        initials,
+        avatar: typeof profile.avatar === 'string' ? profile.avatar : undefined,
+        provider: 'github',
+      }
+      cleanup()
+      saveRegisteredUser(user)
+      resolve(user)
+    }
+
+    window.addEventListener('message', handleMessage)
+    closedTimer = window.setInterval(() => {
+      if (popup.closed) fail('GitHub sign-in was closed before it completed.')
+    }, 500)
+    timeoutTimer = window.setTimeout(
+      () => fail('GitHub sign-in timed out. Please close the popup and retry.'),
+      120_000,
+    )
   })
 }

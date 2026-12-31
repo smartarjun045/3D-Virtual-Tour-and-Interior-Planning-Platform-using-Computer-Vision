@@ -5,6 +5,7 @@ from dotenv import load_dotenv
 from fastapi.middleware.cors import CORSMiddleware
 
 load_dotenv()
+from github_auth import router as github_auth_router
 from floorplan.router import router as floorplan_router
 allowed_origins = [
     origin.strip().rstrip("/")
@@ -16,7 +17,7 @@ allowed_origins = [
 ]
 
 app = FastAPI(
-    title="3D Virtual Tour and Interior Planning Platform using Computer Vision API",
+    title="3D Interior Planning Platform API",
     description="Multimodal Computer Vision Floorplan Recognition, 3D Geometry Synthesis, and Spatial Interior Planning Engine",
     version="1.0.0"
 )
@@ -27,3 +28,4 @@ app.add_middleware(
     allow_headers=["*"],
 )
 app.include_router(floorplan_router)
+app.include_router(github_auth_router)

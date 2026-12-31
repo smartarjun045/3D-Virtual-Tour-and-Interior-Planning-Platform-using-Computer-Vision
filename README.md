@@ -1,4 +1,4 @@
-# 3D Virtual Tour and Interior Planning Platform using Computer Vision
+# 3D Interior Planning Platform
 
 ## Explore the 4K design studio
 
@@ -46,6 +46,8 @@ The GitHub Actions workflow builds and deploys the production site to the reposi
 
 GitHub Pages hosts only the frontend. Deploy the FastAPI backend using the included [Render Blueprint](render.yaml); provide `GEMINI_API_KEY` or `OPENAI_API_KEY` when prompted. After Render creates the service, add its origin (for example, `https://smartestate-floorplan-api.onrender.com`) as the GitHub Actions repository variable `VITE_API_BASE_URL`, then rerun the Pages workflow. The frontend keeps using the Vite `/api` proxy locally. Until the backend is deployed and configured, JSON metric-plan imports work on Pages, but AI recognition of image/PDF uploads does not.
 
+To enable GitHub sign-in, create a GitHub OAuth App with callback URL `https://smartestate-floorplan-api.onrender.com/api/auth/github/callback`. Set `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` in the Render service environment; keep the secret server-side and never add it to a `VITE_*` setting. Deploy the API, verify `/api/floorplan/status` responds, then set the GitHub Actions repository variable `VITE_API_BASE_URL` to that API's origin and rerun the Pages deployment. The same API URL is used for floor-plan recognition and the GitHub OAuth popup.
+
 Google sign-in requires a Google OAuth **Web application** client ID. Add `https://smartarjun045.github.io` and `http://localhost:3000` as authorized JavaScript origins in Google Cloud Console. Set `VITE_GOOGLE_CLIENT_ID` in the local `.env` and as a GitHub Actions repository variable with the same name, then rebuild/redeploy. This client ID is public browser configuration; never put a client secret in frontend variables. To change the name shown on Google's consent screen, open **Google Auth Platform → Branding** in that project and change **App name** (for example, to “3D Interior Platform”).
 
 ### Recovery
@@ -91,7 +93,7 @@ npm run dev
 ```
 
 
-3D Virtual Tour and Interior Planning Platform using Computer Vision is a React + Vite real-estate prototype with a Blueprint3D floor-plan editor, 3D room tours, property workflows, local demo persistence, and an evaluation-preview display.
+3D Interior Planning Platform is a React + Vite property and interior-design prototype with a Blueprint3D floor-plan editor, 3D room tours, property workflows, local demo persistence, and an evaluation-preview display.
 
 ## Requirements
 

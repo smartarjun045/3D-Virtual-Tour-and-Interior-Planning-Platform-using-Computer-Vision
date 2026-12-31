@@ -74,9 +74,11 @@ export default function FloorPlanImporter({ onComplete }: { onComplete?: (payloa
   const [dragActive, setDragActive] = useState(false)
   const [pdfPreview, setPdfPreview] = useState<string | null>(null)
   const [parseProgress, setParseProgress] = useState(1)
+  const [recognitionError, setRecognitionError] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
 
   const handleFile = useCallback(async (f: File) => {
+    setRecognitionError('')
     setPdfPreview(null)
     setPreviewPalette({})
     if (/\.(glb|gltf)$/i.test(f.name)) {
@@ -133,7 +135,7 @@ export default function FloorPlanImporter({ onComplete }: { onComplete?: (payloa
       console.error('Recognition error:', err)
       setParseResult(null)
       setStage('upload')
-      window.alert(err instanceof Error ? err.message : 'Recognition failed. Please try another image.')
+      setRecognitionError(err instanceof Error ? err.message : 'Recognition failed. Please try another image.')
     }
   }, [longestDimension])
 
@@ -221,6 +223,7 @@ export default function FloorPlanImporter({ onComplete }: { onComplete?: (payloa
           <label>Longest plan dimension (metres, optional) <input type="number" min="0.1" max="1000" step="0.1"
             value={longestDimension} onChange={event => setLongestDimension(event.target.value)} placeholder="Known overall width or depth" /></label>
           <p>Cloud modes send your plan to the selected provider. Local CNN runs on this server. Supply the longer overall plan dimension for estimated areas; otherwise the preview has no verified scale.</p>
+          {recognitionError && <p className="fpi-error" role="alert">{recognitionError}</p>}
           <div
             className={`fpi-dropzone ${dragActive ? 'drag-active' : ''}`}
             onDragOver={e => { e.preventDefault(); setDragActive(true) }}

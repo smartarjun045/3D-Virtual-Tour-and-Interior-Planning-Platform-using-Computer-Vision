@@ -1,10 +1,30 @@
 .residence {
+  display: flex;
+  flex-direction: column;
   --pad: 4.5vw;
   background: #fff;
   color: #181b1e;
   font:
     14px/1.4 Arial,
     sans-serif;
+}
+.residence > #workflow {
+  order: 1;
+}
+.residence > #tour {
+  order: 2;
+}
+.residence > .residence-footer {
+  order: 3;
+}
+.residence .wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.3px;
+  white-space: nowrap;
 }
 .residence button,
 .residence a {

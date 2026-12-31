@@ -920,6 +920,151 @@ body,
   line-height: 1.5;
   margin: 10px 0;
 }
+
+.sidebar {
+  width: 260px;
+  background: #123b31;
+  color: #d7e3da;
+}
+.brand-home {
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+}
+.sidebar .wordmark {
+  gap: 6px;
+  font-size: 10px;
+  letter-spacing: -0.3px;
+}
+.sidebar .wordmark svg {
+  width: 27px;
+  height: 28px;
+  color: #e88762;
+  flex: none;
+}
+.sidebar nav {
+  margin-top: 52px;
+}
+.nav-item {
+  color: #c1d1c8;
+  border-radius: 7px;
+}
+.nav-item:hover {
+  background: #204b3f;
+  color: #fff;
+}
+.nav-item.active {
+  background: #315d4e;
+  color: #fff;
+}
+.nav-item.active b,
+.nav-item b {
+  color: #e5bd86;
+}
+.sidebar-bottom {
+  border-color: #31564a;
+}
+.profile-mini strong {
+  color: #f4f3ea;
+}
+.main-content {
+  margin-left: 260px;
+  background: #f7f5ee;
+}
+.topbar {
+  background: #f7f5ee;
+}
+.topbar h1 {
+  color: #1d3029;
+}
+.button {
+  background: #173f33;
+}
+.button:hover {
+  background: #245845;
+}
+.outline-button:hover {
+  border-color: #245845;
+  background: #edf4ed;
+}
+.explore-hero {
+  padding: 25px 28px 27px;
+  background: #153d32;
+  color: #f5f2e9;
+}
+.explore-hero .eyebrow {
+  color: #d7b988;
+}
+.explore-hero h2 {
+  color: #f5f2e9;
+}
+.explore-hero > div > p:last-child {
+  color: #b6c4bb;
+}
+.explore-stat {
+  border-color: #70877c;
+}
+.explore-stat b {
+  color: #e6bb7c;
+}
+.explore-stat span {
+  color: #b6c4bb;
+}
+.stat-icon.blue {
+  color: #2a7155;
+  background: #e2eee6;
+}
+.admin-stats span,
+.admin-list i {
+  color: #327456;
+}
+.fpi-error {
+  padding: 12px 14px;
+  border: 1px solid #e6b5a6;
+  background: #fff2ec;
+  color: #853b28;
+  font-size: 12px;
+  line-height: 1.65;
+}
+@media (max-width: 920px) {
+  .sidebar {
+    width: 62px;
+  }
+  .main-content {
+    margin-left: 62px;
+  }
+  .sidebar .wordmark {
+    font-size: 0;
+  }
+}
+@media (max-width: 760px) {
+  .sidebar {
+    width: 62px;
+  }
+  .main-content {
+    margin-left: 0;
+  }
+  .mast .wordmark {
+    font-size: 10px;
+    gap: 4px;
+  }
+  .mast .wordmark svg {
+    width: 22px;
+    height: 24px;
+  }
+  .mast {
+    gap: 8px;
+  }
+  .mast > button:not(.solid) {
+    padding: 6px 0;
+    font-size: 10px;
+  }
+  .mast .solid {
+    padding: 8px;
+    font-size: 10px;
+  }
+}
 .loading-stage {
   font: 22px var(--serif);
   color: var(--forest);

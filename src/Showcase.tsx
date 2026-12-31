@@ -16,7 +16,7 @@ export function Wordmark() {
       >
         <path d="M3 13 20 3l17 10v17l-17 8-17-8zM3 13l17 9 17-9M20 22v16M11 34V18l17-10M29 34V18L12 8" />
       </svg>
-      Tour &amp; Vision
+      3D Interior Planning Platform
     </span>
   )
 }
