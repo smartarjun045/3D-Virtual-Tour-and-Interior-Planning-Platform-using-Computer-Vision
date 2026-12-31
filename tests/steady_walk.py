@@ -9,7 +9,8 @@ with sync_playwright() as pw:
     p.route('https://**/*', lambda r:r.fulfill(body=''))
     p.set_default_timeout(180000)
     p.goto(os.getenv('BASE_URL','http://127.0.0.1:5195/'))
-    p.get_by_text('Enter 3D home',exact=False).click()
+    from access_check import enter_home
+    enter_home(p)
     canvas=p.locator('canvas[data-materials=ready]')
     canvas.wait_for()
     p.get_by_text('Hide controls',exact=True).click()

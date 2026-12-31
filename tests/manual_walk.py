@@ -11,7 +11,8 @@ with sync_playwright() as pw:
     p.goto(os.getenv('BASE_URL','http://127.0.0.1:5195/'))
     def press(name):
         p.get_by_role('button', name=name,exact=True).click()
-    p.get_by_text('Enter 3D home',exact=False).click()
+    from access_check import enter_home
+    enter_home(p)
     p.wait_for_selector('canvas[data-materials=ready]')
     assert p.get_by_role('button',name='Auto tour',exact=True).count()==0
     p.get_by_label('Viewpoint').select_option('0')

@@ -83,7 +83,10 @@ export function loadHomeAssets(ready: () => void) {
     m.roughnessMap = surface.rough
     m.roughness = m.map === maps.get('Stone') ? 0.64 : 0.96
     m.bumpMap = null
-    if (m.map === maps.get('grain')) m.color.multiplyScalar(1.72)
+    if (m.map === maps.get('grain')) {
+      m.userData.finishGain = 1.72
+      m.color.multiplyScalar(1.72)
+    }
   }
   function copy(name: string, material: T.Material, accent?: T.Material) {
     const group = models.get(name)?.clone()
@@ -93,6 +96,8 @@ export function loadHomeAssets(ready: () => void) {
         o.geometry = o.geometry.clone()
         if (name === 'plant') {
           o.material = o.material.clone()
+          if (o.name.endsWith('_pot')) o.material.userData.finishRole = 'accent'
+          if (o.name.endsWith('_plant')) o.material.userData.finishRole = 'color'
           if (
             o.name.endsWith('_pot') &&
             accent instanceof T.MeshStandardMaterial

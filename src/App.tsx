@@ -1,5 +1,5 @@
 import Showcase,{Wordmark} from './Showcase'
-import { lazy,Suspense, useMemo, useState } from 'react'
+import { lazy,Suspense, useEffect, useMemo, useState } from 'react'
 import ModelMetrics from './ModelMetrics'
 import { formatCompactMoney, formatMoney, loadSession, loadStore, saveSession, saveStore } from './data'
 import type { Design, Property, PropertyStatus, Role, User } from './types'
@@ -14,7 +14,7 @@ const AuthPage=lazy(()=>import('./AuthPage'))
 import { recognizeFloorPlanWithAi, type AiRecognitionResult } from './floorPlanAiRecognizer'
 
 
-type Page = 'home' | 'explore' | 'dashboard' | 'upload' | 'property' | 'tour' | 'editor' | 'calculator' | 'admin' | 'import' | 'advisor' | 'auth'
+type Page = 'sample' | 'home' | 'explore' | 'dashboard' | 'upload' | 'property' | 'tour' | 'editor' | 'calculator' | 'admin' | 'import' | 'advisor' | 'auth'
 
 const navForRole: Record<Role, { page: Page; label: string; icon: string }[]> = {
   buyer: [{ page: 'dashboard', label: 'My space', icon: '◫' }, { page: 'explore', label: 'Explore homes', icon: '⌕' }, { page: 'advisor', label: 'Interior advisor', icon: '✦' }, { page: 'import', label: 'Import plan', icon: '↑' }, { page: 'calculator', label: 'EMI planner', icon: '₹' }],
@@ -42,9 +42,7 @@ function App() {
   const [user, setUser] = useState<User | null>(loadSession)
   const [page, setPage] = useState<Page>('home')
   const [selectedId, setSelectedId] = useState('skyline-residence')
-  const [demo,setDemo]=useState<{product?:number}|null>(null)
-  const [importAfterLogin,setImportAfterLogin]=useState(false)
-  const [loginOpen, setLoginOpen] = useState(false)
+  const [destination, setDestination] = useState<'sample' | 'import' | null>(null)
   const [authMode, setAuthMode] = useState<'signin' | 'register'>('signin')
   const [toast, setToast] = useState('')
   const selected = store.properties.find(p => p.id === selectedId) || store.properties[0]
@@ -52,25 +50,71 @@ function App() {
   const updateStore = (update: typeof store) => { setStore(update); saveStore(update) }
   const notify = (message: string) => { setToast(message); window.setTimeout(() => setToast(''), 3400) }
   const openProperty = (property: Property, next: Page = 'property') => { setSelectedId(property.id); setPage(next); window.scrollTo({ top: 0, behavior: 'smooth' }) }
-  const signIn = (nextUser: User) => { setUser(nextUser); saveSession(nextUser); setLoginOpen(false); setPage(importAfterLogin?'import':nextUser.role === 'admin' ? 'admin' : 'dashboard');setImportAfterLogin(false); notify(`Welcome back, ${nextUser.name.split(' ')[0]}.`) }
-  const signOut = () => { setDemo(null); setUser(null); saveSession(null); setPage('home'); notify('You have been signed out.') }
-  const openAuth = (mode: 'signin' | 'register' = 'signin') => { setAuthMode(mode); setLoginOpen(true) }
-  const requireUser = (callback: () => void) => { if (!user) openAuth('signin'); else callback() }
+  function home() {
+    setPage('home')
+    setDestination(null)
+    window.scrollTo(0, 0)
+  }
+  function signIn(nextUser: User) {
+    saveSession(nextUser)
+    setUser(nextUser)
+    setPage(destination ?? (nextUser.role === 'admin' ? 'admin' : 'dashboard'))
+    setDestination(null)
+    window.scrollTo(0, 0)
+    notify(`Welcome, ${nextUser.name.split(' ')[0]}.`)
+  }
+  function signOut() {
+    saveSession(null)
+    setUser(null)
+    home()
+    notify('You have been signed out.')
+  }
+  useEffect(() => {
+    function checkSession() {
+      if (user && loadSession()?.id !== user.id) {
+        setUser(null)
+        home()
+      }
+    }
+    window.addEventListener('storage', checkSession)
+    window.addEventListener('pageshow', checkSession)
+    return () => {
+      window.removeEventListener('storage', checkSession)
+      window.removeEventListener('pageshow', checkSession)
+    }
+  }, [user])
 
+  function openAuth(mode: 'signin' | 'register' = 'signin', next: typeof destination = null) {
+    setDestination(next)
+    setAuthMode(mode)
+    setPage('auth')
+    window.scrollTo(0, 0)
+  }
+  function proceed(next: typeof destination, mode: 'signin' | 'register' = 'signin') {
+    if (!user) return openAuth(mode, next)
+    setPage(next ?? (user.role === 'admin' ? 'admin' : 'dashboard'))
+    window.scrollTo(0, 0)
+  }
+  const workspace = !!user && !['sample','home','auth'].includes(page)
   const content = (() => {
-    // If not logged in and not on landing, enforce login
-    if (!user && page !== 'home') {
-      return <AuthPage onSignIn={signIn} initialMode={authMode} onClose={() => setPage('home')} />
-    }
-    if (page === 'auth') return <AuthPage onSignIn={signIn} initialMode={authMode} onClose={() => setPage('home')} />
-    if(page==='home'){
-      const beginImport=()=>{if(user)setPage('import');else{setImportAfterLogin(true);openAuth()}}
-      if(demo)return <section className="demo-space"><header className="show-head"><button onClick={()=>setDemo(null)}>← Home</button><Wordmark/><button className="forest" onClick={beginImport}>Import plan ↗︎</button></header>
+    if (page === 'home') return (
+      <Showcase enter={() => proceed('sample')} login={() => proceed(null)}
+        join={() => proceed(null, 'register')} upload={() => proceed('import')}
+        signedIn={!!user} analysis={<InteriorMetricsPreview/>}/>
+    )
+    if (!user || page === 'auth') return (
+      <AuthPage onSignIn={signIn} initialMode={authMode} onClose={home}/>
+    )
+    if (page === 'sample') return (
+      <section className="demo-space">
+        <header className="show-head">
+          <button onClick={home}>← Home</button><Wordmark/>
+          <button className="forest" onClick={() => proceed('import')}>Import plan ↗︎</button>
+        </header>
         <div className="demo-title"><span>Sample residence</span><small>Changes saved in this browser</small></div>
-        <BlueprintEditor propertyId="guided-sample" startProduct={demo.product} startWalk/>
+        <BlueprintEditor propertyId="guided-sample" startWalk/>
       </section>
-      return <Showcase enter={product=>{setDemo({product});window.scrollTo(0,0)}} login={()=>user?setPage('dashboard'):openAuth()} join={()=>user?setPage('dashboard'):openAuth('register')} upload={beginImport} signedIn={!!user} analysis={<InteriorMetricsPreview/>}/>
-    }
+    )
     if (page === 'explore') return <Explore properties={store.properties.filter(p => p.status === 'published' || user?.role === 'admin' || p.builder === user?.name)} onOpen={openProperty} />
     if (page === 'property') return <PropertyBlueprintPreview property={selected} onTour={() => openProperty(selected, 'tour')} onEditor={() => openProperty(selected, 'editor')} onCalculator={() => openProperty(selected, 'calculator')} />
     if (page === 'tour') return <RoomTour property={selected} onEditor={() => openProperty(selected, 'editor')} />
@@ -79,7 +123,6 @@ function App() {
     if (page === 'upload') return <Upload user={user} onCreate={(property) => { updateStore({ ...store, properties: [property, ...store.properties] }); setSelectedId(property.id); setPage('dashboard'); notify('Property submitted for review.') }} />
     if (page === 'admin') return <Admin properties={store.properties} onUpdateStatus={(id, status) => { updateStore({ ...store, properties: store.properties.map(p => p.id === id ? { ...p, status } : p) }); notify(status === 'published' ? 'Listing approved and published.' : 'Listing moved to draft.') }} onOpen={openProperty} />
     if (page === 'import') return <FloorPlanImporter onComplete={(imported) => {
-      setDemo(null)
       const newId = imported.planId || `prop-${Date.now()}`
       const newProp: Property = {
         id: newId,
@@ -137,23 +180,12 @@ function App() {
     return <Dashboard user={user!} properties={store.properties} designs={store.designs} onOpen={openProperty} onAdd={() => setPage('upload')} />
   })()
   return <div className="app-shell">
-    {user && page !== 'home' && page !== 'auth' && <Sidebar user={user} page={page} onNavigate={setPage} onLogin={() => openAuth('signin')} onSignOut={signOut} />}
+    {workspace && <Sidebar user={user} page={page} onNavigate={setPage} onLogin={() => openAuth('signin')} onSignOut={signOut} />}
     <Suspense fallback={<div className="loading-stage" role="status">Opening workspace…</div>}>
-    <main className={!user || page === 'home' || page === 'auth' ? '' : 'main-content'}>
-      {user && page !== 'home' && page !== 'auth' && <Topbar user={user} page={page} onNavigate={setPage} onLogin={() => openAuth('signin')} onSignOut={signOut} />}
+    <main className={!workspace ? '' : 'main-content'}>
+      {workspace && <Topbar user={user} page={page} onNavigate={setPage} onLogin={() => openAuth('signin')} onSignOut={signOut} />}
       {content}
     </main>
-    {loginOpen && (
-      <div className="modal-backdrop" role="dialog" aria-modal="true" style={{ zIndex: 1000, padding: '16px', background: 'rgba(0,0,0,0.85)', backdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ width: '100%', maxWidth: '1080px', position: 'relative' }}>
-          <AuthPage
-            initialMode={authMode}
-            onSignIn={signIn}
-            onClose={() => {setLoginOpen(false);setImportAfterLogin(false)}}
-          />
-        </div>
-      </div>
-    )}
     </Suspense>
     {toast && <div className="toast"><span>✓</span>{toast}</div>}
   </div>

@@ -1,3 +1,4 @@
+import { tintFinish } from './finishMaterials'
 import { useEffect, useRef, useState } from 'react'
 import * as T from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
@@ -58,7 +59,14 @@ export function showroom(canvas: HTMLCanvasElement, ready: () => void) {
   orbit.maxPolarAngle = Math.PI * 0.54
   const render = () => renderer.render(scene, camera)
   orbit.addEventListener('change', render)
-  const assets = loadHomeAssets(ready)
+  let lastItem: CatalogItemDef | undefined
+  let lastFinish: Finish = {}
+  let dimensions = ''
+  let pending = 0
+  const assets = loadHomeAssets(() => {
+    lastItem = undefined
+    ready()
+  })
   ready()
   let current: T.Group | undefined
   function clear() {
@@ -72,6 +80,25 @@ export function showroom(canvas: HTMLCanvasElement, ready: () => void) {
     })
   }
   function show(item: CatalogItemDef, finish: Finish = {}) {
+    if (
+      current &&
+      lastItem === item &&
+      finish.style === lastFinish.style &&
+      finish.size === lastFinish.size &&
+      (!lastFinish.color || finish.color) &&
+      (!lastFinish.accent || finish.accent) &&
+      tintFinish(current, finish)
+    ) {
+      lastFinish = finish
+      if (!pending)
+        pending = requestAnimationFrame(() => {
+          pending = 0
+          render()
+        })
+      return dimensions
+    }
+    lastItem = item
+    lastFinish = finish
     clear()
     const f: FurnitureItemData = {
       name: item.name,
@@ -119,11 +146,15 @@ export function showroom(canvas: HTMLCanvasElement, ready: () => void) {
     orbit.maxDistance = distance * 1.7
     orbit.update()
     render()
-    return [size.x, size.z, size.y].map((v) => Math.round(v * 100)).join(' × ')
+    dimensions = [size.x, size.z, size.y]
+      .map((v) => Math.round(v * 100))
+      .join(' × ')
+    return dimensions
   }
   return {
     show,
     dispose() {
+      cancelAnimationFrame(pending)
       clear()
       assets.dispose()
       lightmap.dispose()

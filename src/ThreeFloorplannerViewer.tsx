@@ -403,6 +403,7 @@ export default function ThreeFloorplannerViewer({
         tabIndex={0}
         aria-label="3D home. Drag to look up, down, and around. Select a room to walk."
       />
+      <span className="layout-loading" role="status">Preparing your 3D home…</span>
       <div className="home3d-bar">
           <select
             aria-label="Viewpoint"

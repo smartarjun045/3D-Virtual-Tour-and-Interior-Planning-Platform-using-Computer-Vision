@@ -16,7 +16,8 @@ with sync_playwright() as pw:
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             page.get_by_label('Next view').click()
     page.set_viewport_size({'width':1100,'height':780})
-    page.get_by_text('Enter 3D home',exact=False).click()
+    from access_check import enter_home
+    enter_home(page)
     page.get_by_role('button',name='Catalogue',exact=True).click()
     for room,count in [('',40),('living',14),('master',7),('guest',6),('kitchen',6),('bathroom',7)]:
         page.get_by_label('Category',exact=True).select_option(value=room)

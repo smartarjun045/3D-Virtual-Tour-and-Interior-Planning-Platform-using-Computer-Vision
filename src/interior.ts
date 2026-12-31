@@ -1,6 +1,6 @@
 import { gallery, defaultArt } from './gallery'
 import { loadHomeAssets } from './homeMaterials'
-import { markFinishRole } from './finishMaterials'
+import { tintFinish, markFinishRole } from './finishMaterials'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js'
@@ -190,7 +190,8 @@ export function studio(
   select: (id: string) => void,
 ) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true })
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
+  const stillRatio = Math.min(devicePixelRatio, 1.5)
+  renderer.setPixelRatio(stillRatio)
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
   renderer.shadowMap.autoUpdate = false
@@ -284,7 +285,12 @@ export function studio(
       garden.material.map = outside
       garden.material.needsUpdate = true
     }
+    window.clearTimeout(fallbackTimer)
+    pieces.clear()
+    const first = !built
+    built = true
     rebuild(itemsNow, paletteNow)
+    if (first) view(currentView)
     canvas.dataset.materials = 'ready'
   })
   function map(kind: string) {
@@ -299,7 +305,23 @@ export function studio(
   )
   garden.position.set(center.x, 0, center.y)
   scene.add(garden)
+  // Avoid constructing and uploading a disposable copy of the entire home
+  // when the detailed assets are already cached or about to arrive.
+  let built = false,
+    currentView = -1
+  canvas.dataset.materials = 'loading'
+  canvas.dataset.layout = 'loading'
+  const fallbackTimer = window.setTimeout(() => {
+    if (disposed || built) return
+    built = true
+    rebuild(itemsNow, paletteNow)
+    view(currentView)
+  }, 4000)
   const barriers: Barrier[] = []
+  const pieces = new Map<
+    string,
+    { group: T.Group; shadow?: T.Mesh; barrier?: Barrier }
+  >()
   let walking = false,
     dirty = true,
     yaw = 0,
@@ -318,19 +340,45 @@ export function studio(
     disposed = false,
     recording = false,
     cancelVideo: (() => void) | undefined
+  // Limit pixels during continuous navigation, then refine the still view.
+  let refineTimer = 0
+  function moving() {
+    if (!built || disposed || recording) return
+    const area = canvas.clientWidth * canvas.clientHeight
+    const ratio = Math.min(stillRatio, 1, Math.sqrt(640000 / Math.max(1, area)))
+    if (renderer.getPixelRatio() !== ratio) renderer.setPixelRatio(ratio)
+    window.clearTimeout(refineTimer)
+    refineTimer = window.setTimeout(refine, 220)
+  }
+  function refine() {
+    if (disposed || recording || keys.size || !built) return
+    if (renderer.getPixelRatio() !== stillRatio)
+      renderer.setPixelRatio(stillRatio)
+    invalidate()
+  }
   function invalidate() {
+    if (!built) return
     dirty = true
-    if (!frame && !recording && !disposed)
-      frame = requestAnimationFrame(draw)
+    if (!frame && !recording && !disposed) frame = requestAnimationFrame(draw)
     if (highQuality && !recording) {
       if (settleTimer) window.clearTimeout(settleTimer)
       settleTimer = window.setTimeout(() => {
         settleTimer = 0
-        if (highQuality && !recording && !disposed) film()
+        if (
+          highQuality &&
+          !recording &&
+          !disposed &&
+          !keys.size &&
+          renderer.getPixelRatio() === stillRatio
+        )
+          film()
       }, 180)
     }
   }
-  controls.addEventListener('change', invalidate)
+  controls.addEventListener('change', () => {
+    if (!walking && !recording) moving()
+    invalidate()
+  })
   function clear(group: T.Group) {
     const resources = new Set<T.BufferGeometry | T.Material>()
     group.traverse((m) => {
@@ -344,8 +392,51 @@ export function studio(
   }
 
   function rebuild(items: FurnitureItemData[], palette: Palette) {
+    const previous = itemsNow
+    const samePalette =
+      palette === paletteNow ||
+      (items !== previous &&
+        Object.keys(palette).length === Object.keys(paletteNow).length &&
+        Object.keys(palette).every((id) => palette[id] === paletteNow[id]))
     itemsNow = items
     paletteNow = palette
+    if (!built) return
+    // Preserve geometry, textures, picking and GPU buffers during moves and undo.
+    if (
+      samePalette &&
+      previous.length === items.length &&
+      items.length &&
+      items.every(
+        (item, i) =>
+          item.id === previous[i].id &&
+          item.category === previous[i].category &&
+          item.name === previous[i].name &&
+          pieces.has(item.id),
+      )
+    ) {
+      items.forEach((item, i) => {
+        if (item === previous[i]) return
+        const { group, shadow, barrier } = pieces.get(item.id)!
+        group.position.set(item.position?.[0] ?? 0, 0, item.position?.[2] ?? 0)
+        group.rotation.y = item.rotation ?? 0
+        if (shadow && barrier) {
+          const bounds = new T.Box3().setFromObject(group)
+          const size = bounds.getSize(new T.Vector3())
+          const center = bounds.getCenter(new T.Vector3())
+          shadow.position.set(center.x, 0.026, center.z)
+          shadow.scale.set(size.x * 1.55, size.z * 1.65, 1)
+          Object.assign(barrier, {
+            x: center.x,
+            z: center.z,
+            w: size.x,
+            d: size.z,
+          })
+        }
+      })
+      finishLayout()
+      return
+    }
+    pieces.clear()
     clear(model)
     clear(ceiling)
     barriers.length = 0
@@ -710,12 +801,13 @@ export function studio(
       }
       g.name = item.id
       model.add(g)
+      pieces.set(item.id, { group: g })
       const bounds = new T.Box3().setFromObject(g)
       const sz = bounds.getSize(new T.Vector3()),
         c = bounds.getCenter(new T.Vector3())
       if (item.category !== 'rug') {
         const shadow = new T.Mesh(
-          new T.PlaneGeometry(sz.x * 1.55, sz.z * 1.65),
+          new T.PlaneGeometry(1, 1),
           new T.MeshBasicMaterial({
             map: map('shadow'),
             transparent: true,
@@ -723,10 +815,13 @@ export function studio(
           }),
         )
         shadow.rotation.x = -Math.PI / 2
+        shadow.scale.set(sz.x * 1.55, sz.z * 1.65, 1)
         shadow.position.set(c.x, 0.026, c.z)
         shadow.raycast = () => {}
         model.add(shadow)
-        barriers.push({ x: c.x, z: c.z, w: sz.x, d: sz.z, cos: 1, sin: 0 })
+        const barrier = { x: c.x, z: c.z, w: sz.x, d: sz.z, cos: 1, sin: 0 }
+        barriers.push(barrier)
+        pieces.set(item.id, { group: g, shadow, barrier })
       }
     }
     model.traverse((m) => {
@@ -738,6 +833,10 @@ export function studio(
       }
     })
     light(evening)
+    finishLayout()
+  }
+  function finishLayout() {
+    canvas.dataset.layout = 'ready'
     if (walking && !clearPath(camera.position.x, camera.position.z, barriers)) {
       const near = plan.rooms.findIndex((r) =>
         inside(camera.position.x, camera.position.z, r.polygon),
@@ -749,36 +848,12 @@ export function studio(
   }
 
   function previewFinish(id: string, finish: Finish) {
-    const roots = [model.getObjectByName(id), ceiling.getObjectByName(id)]
-    for (const root of roots) {
-      root?.traverse((object) => {
-        if (
-          object instanceof T.PointLight &&
-          object.userData.finishRole === 'color' &&
-          finish.color
-        )
-          object.color.set(finish.color)
-        if (!(object instanceof T.Mesh)) return
-        const materials = Array.isArray(object.material)
-          ? object.material
-          : [object.material]
-        for (const material of materials) {
-          const role = material.userData.finishRole
-          const color =
-            role === 'color'
-              ? finish.color
-              : role === 'accent'
-                ? finish.accent
-                : undefined
-          if (!color || !(material instanceof T.MeshStandardMaterial)) continue
-          material.color.set(color)
-          if (typeof material.userData.finishEmissive === 'number')
-            material.emissive
-              .copy(material.color)
-              .multiplyScalar(material.userData.finishEmissive)
-        }
-      })
-    }
+    paletteNow = { ...paletteNow, [id]: finish }
+    const root =
+      pieces.get(id)?.group ??
+      model.getObjectByName(id) ??
+      ceiling.getObjectByName(id)
+    if (root) tintFinish(root, finish)
     invalidate()
   }
 
@@ -807,7 +882,9 @@ export function studio(
     }
   }
   function view(index: number) {
-    renderer.shadowMap.needsUpdate = true
+    currentView = index
+    if (!built) return
+    if (walking !== index >= 0) renderer.shadowMap.needsUpdate = true
     walking = index >= 0 && !!plan.rooms[index]?.polygon.length
     controls.enabled = !walking
     ceiling.visible = garden.visible = walking
@@ -866,13 +943,14 @@ export function studio(
     }
   }
   const resize = new ResizeObserver(() => {
-    if(recording)return
+    if (recording) return
     const w = canvas.clientWidth,
       h = canvas.clientHeight
     if (!w || !h) return
     renderer.setSize(w, h, false)
     composer?.setSize(w, h)
     camera.aspect = w / h
+    if (!built) return
     if (!walking) view(-1)
     else camera.fov = walkFov()
     camera.updateProjectionMatrix()
@@ -901,17 +979,19 @@ export function studio(
       if (!drag.moved && Math.hypot(dx, dy) < 4) return
       drag = { x: e.clientX, y: e.clientY, id: e.pointerId, moved: true }
       if (walking) {
+        moving()
         yaw -= clamp(
           (dx / Math.max(360, canvas.clientWidth)) * 2.45,
           -0.19,
           0.19,
         )
         pitch = clamp(
-          pitch - clamp(
-            (dy / Math.max(240, canvas.clientHeight)) * 2.45,
-            -0.19,
-            0.19,
-          ),
+          pitch -
+            clamp(
+              (dy / Math.max(240, canvas.clientHeight)) * 2.45,
+              -0.19,
+              0.19,
+            ),
           -0.78,
           0.78,
         )
@@ -954,6 +1034,7 @@ export function studio(
     )
   }
   function stop() {
+    if (keys.size) moving()
     keys.clear()
     drag = undefined
   }
@@ -961,8 +1042,14 @@ export function studio(
   window.addEventListener('blur', stop, opts)
   function key(k: string, down: boolean) {
     if (recording) return
-    if (down) keys.add(k)
-    else keys.delete(k)
+    if (down) {
+      if (keys.has(k)) return
+      keys.add(k)
+      moving()
+    } else {
+      if (!keys.delete(k)) return
+      if (!keys.size) moving()
+    }
     invalidate()
   }
   window.addEventListener(
@@ -1107,7 +1194,7 @@ export function studio(
       throw Error('A clear camera position could not be found in every room.')
 
     const size = renderer.getSize(new T.Vector2())
-    const ratio = renderer.getPixelRatio()
+    const ratio = stillRatio
     const enabled = controls.enabled
     const pointerEvents = canvas.style.pointerEvents
     const wasCeilingVisible = ceiling.visible
@@ -1174,6 +1261,8 @@ export function studio(
   function dispose() {
     disposed = true
     cancelVideo?.()
+    window.clearTimeout(fallbackTimer)
+    window.clearTimeout(refineTimer)
     if (frame) cancelAnimationFrame(frame)
     if (settleTimer) window.clearTimeout(settleTimer)
     events.abort()

@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import type { Role, User } from './types'
 import { authenticateRegisteredUser, loadRegisteredUsers, saveRegisteredUser, resetUserPassword } from './data'
-import { triggerGitHubOAuth, triggerGoogleOAuth } from './authService'
+import { GOOGLE_CLIENT_ID, triggerGitHubOAuth, triggerGoogleOAuth } from './authService'
 
 interface AuthProps {
   onSignIn: (user: User) => void
@@ -12,6 +12,16 @@ interface AuthProps {
 export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: AuthProps) {
   const [mode, setMode] = useState<'signin' | 'register'>(initialMode)
   
+  React.useEffect(() => {
+    if (!GOOGLE_CLIENT_ID || document.getElementById('google-identity')) return
+    const script = document.createElement('script')
+    script.id = 'google-identity'
+    script.src = 'https://accounts.google.com/gsi/client'
+    script.async = true
+    script.onerror = () => script.remove()
+    document.head.appendChild(script)
+  }, [])
+
   // Sign In Form State
   const [signInEmail, setSignInEmail] = useState('')
   const [signInPassword, setSignInPassword] = useState('')
@@ -72,7 +82,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
     const authenticated = authenticateRegisteredUser(signInEmail.trim(), signInPassword)
     if (authenticated) {
       setSuccessMsg('Authentication verified! Loading your spatial workspace...')
-      setTimeout(() => onSignIn(authenticated), 400)
+      onSignIn(authenticated)
     } else {
       setErrorMsg('Incorrect password. Please verify your password or use "Forgot password?" below.')
     }
@@ -101,6 +111,10 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
       return
     }
 
+    if (loadRegisteredUsers().some(u => u.email.toLowerCase() === regEmail.trim().toLowerCase())) {
+      setErrorMsg('This email is already registered. Sign in to continue.')
+      return
+    }
     const words = regName.trim().split(/\s+/)
     const initials = words.length > 1
       ? (words[0][0] + words[words.length - 1][0]).toUpperCase()
@@ -117,7 +131,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
 
     saveRegisteredUser(newUser, regPassword)
     setSuccessMsg('Account registered successfully! Redirecting to workspace...')
-    setTimeout(() => onSignIn(newUser), 450)
+    onSignIn(newUser)
   }
 
   // Live Real-Time Google OAuth
@@ -128,7 +142,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
     try {
       const user = await triggerGoogleOAuth(regRole || 'buyer')
       setSuccessMsg(`Authenticated as ${user.name} (${user.email})! Loading...`)
-      setTimeout(() => onSignIn(user), 500)
+      onSignIn(user)
     } catch (err: any) {
       setIsAuthenticating(null)
       setErrorMsg(err instanceof Error ? err.message : 'Google sign-in failed. Please retry.')
@@ -142,7 +156,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
     try {
       const user = await triggerGitHubOAuth(regRole)
       setSuccessMsg(`GitHub account verified for ${user.name}. Loading...`)
-      setTimeout(() => onSignIn(user), 450)
+      onSignIn(user)
     } catch (error) {
       setIsAuthenticating(null)
       setErrorMsg(
@@ -531,7 +545,6 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
                     { role: 'buyer' as Role, label: 'Home Buyer', icon: '🏡' },
                     { role: 'builder' as Role, label: 'Builder / Dev', icon: '🏗️' },
                     { role: 'owner' as Role, label: 'Property Owner', icon: '🔑' },
-                    { role: 'admin' as Role, label: 'Admin / Manager', icon: '🛡️' }
                   ].map(item => (
                     <button
                       key={item.role}

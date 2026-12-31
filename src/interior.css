@@ -249,3 +249,16 @@
   text-align: center;
   pointer-events: none;
 }
+
+.layout-loading {
+  display: none;
+}
+.home3d canvas[data-layout='loading'] + .layout-loading {
+  display: block;
+  position: absolute;
+  inset: 50% 0 auto;
+  text-align: center;
+  font-weight: 600;
+  color: #193931;
+  pointer-events: none;
+}

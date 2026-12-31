@@ -39,7 +39,8 @@ with sync_playwright() as pw:
  btn('Close')
  p.set_viewport_size({'width':1280,'height':820})
  assert p.locator('.tour-stock,.pin,a[href="#collection"]').count()==0
- p.get_by_text('Enter 3D home',exact=False).click()
+ from access_check import enter_home
+ enter_home(p)
  btn('Catalogue')
  p.locator('.coll-grid button').first.wait_for()
  assert p.locator('.coll-grid button').count()==40

@@ -679,13 +679,10 @@ body,
   min-height: 660px;
 }
 .account-shell {
-  background: transparent !important;
-  min-height: 0 !important;
-  padding: 0 !important;
-  overflow: auto !important;
-  max-height: 94dvh;
+  min-height: 100dvh !important;
 }
 .account-wrap {
+  max-width: 1080px;
   display: grid;
   grid-template-columns: 42% 58%;
   border-radius: 20px;

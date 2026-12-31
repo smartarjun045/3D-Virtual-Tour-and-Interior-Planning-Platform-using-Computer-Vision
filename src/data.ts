@@ -145,7 +145,14 @@ export function saveStore(store: AppStore) {
 }
 
 export function loadSession(): User | null {
-  try { return JSON.parse(localStorage.getItem(SESSION_KEY) || 'null') as User | null } catch { return null }
+  try {
+    const saved = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null')
+    if (!saved?.id || !saved.email) return null
+    const account = loadRegisteredUsers().find(u => u.id === saved.id && u.email === saved.email)
+    if (!account || account.role !== saved.role || account.provider !== saved.provider) return null
+    const { passwordHash, ...profile } = account
+    return profile
+  } catch { return null }
 }
 
 export function saveSession(user: User | null) {
