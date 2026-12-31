@@ -150,7 +150,6 @@
   background: #eae7df;
 }
 .scene .pin,
-.scene .uhd,
 .room-label,
 .stepper {
   position: absolute;
@@ -182,14 +181,6 @@
 }
 .pin:is(:hover, :focus-visible) span {
   display: block;
-}
-.scene .uhd {
-  top: 26px;
-  right: var(--pad);
-  background: #151515aa;
-  padding: 10px 14px;
-  border: 1px solid #ffffff73;
-  border-radius: 4px;
 }
 .room-label {
   bottom: 6%;
@@ -796,10 +787,6 @@
     width: 40px;
     height: 40px;
     background: #0006;
-  }
-  .scene .uhd {
-    top: 16px;
-    font-size: 12px;
   }
   .room-label {
     bottom: 22px;

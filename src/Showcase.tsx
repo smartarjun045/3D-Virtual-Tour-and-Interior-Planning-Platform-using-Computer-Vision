@@ -74,16 +74,20 @@ export default function Showcase({
               className={key === 'plan' ? 'plan-picture' : ''}
               src={import.meta.env.BASE_URL + 'tours/' + key + '-sm.webp'}
               srcSet={
-                import.meta.env.BASE_URL +
-                'tours/' +
-                key +
-                '-sm.webp 1360w, ' +
-                import.meta.env.BASE_URL +
-                'tours/' +
-                key +
-                '.webp 3840w'
+                i === slide
+                  ? import.meta.env.BASE_URL +
+                    'tours/' +
+                    key +
+                    '-sm.webp 1360w, ' +
+                    import.meta.env.BASE_URL +
+                    'tours/' +
+                    key +
+                    '.webp 3840w'
+                  : undefined
               }
-              sizes="100vw"
+              sizes="(min-width: 950px) 60vw, 100vw"
+              loading={i === slide ? 'eager' : 'lazy'}
+              fetchPriority={i === slide ? 'high' : 'auto'}
               aria-hidden={slide !== i}
               alt={label + ' rendered in the 3D studio'}
             />
@@ -166,7 +170,7 @@ export default function Showcase({
               [
                 'EXPERIENCE',
                 'Step inside your design',
-                'Move through the finished home, refine the atmosphere and capture a polished 4K view.',
+                'Move through the finished home, refine the atmosphere and save an image or a full-home video tour.',
               ],
             ].map(([stage, heading, copy], i) => (
               <article className="guide-step" key={stage}>

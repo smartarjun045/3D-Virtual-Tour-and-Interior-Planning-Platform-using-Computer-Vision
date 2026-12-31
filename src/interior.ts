@@ -1,4 +1,3 @@
-import { playback, sequence, type Shot } from './cinematic'
 import { gallery, defaultArt } from './gallery'
 import { loadHomeAssets } from './homeMaterials'
 import { markFinishRole } from './finishMaterials'
@@ -189,13 +188,9 @@ export function studio(
   canvas: HTMLCanvasElement,
   plan: Plan,
   select: (id: string) => void,
-  report: (
-    index: number,
-    mode: 'manual' | 'playing' | 'paused' | 'waiting' | 'blocked',
-  ) => void = () => {},
 ) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true })
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75))
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5))
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
   renderer.shadowMap.autoUpdate = false
@@ -206,9 +201,7 @@ export function studio(
   let evening = false
   let itemsNow: FurnitureItemData[] = [],
     paletteNow: Palette = {}
-  let highQuality =
-    window.matchMedia('(min-width: 740px)').matches &&
-    renderer.extensions.has('EXT_color_buffer_float')
+  let highQuality = false
   let composer: EffectComposer | undefined
   let ao: GTAOPass | undefined
   let output: OutputPass | undefined
@@ -293,7 +286,6 @@ export function studio(
     }
     rebuild(itemsNow, paletteNow)
     canvas.dataset.materials = 'ready'
-    if (waiting) startTour()
   })
   function map(kind: string) {
     const loaded = assets.maps.get(kind)
@@ -320,8 +312,24 @@ export function studio(
       76,
     )
   const keys = new Set<string>()
+  let frame = 0,
+    settleTimer = 0,
+    videoFrame = 0,
+    last = 0,
+    disposed = false,
+    recording = false,
+    cancelVideo: (() => void) | undefined
   function invalidate() {
     dirty = true
+    if (!frame && !recording && !disposed)
+      frame = requestAnimationFrame(draw)
+    if (highQuality && !recording) {
+      if (settleTimer) window.clearTimeout(settleTimer)
+      settleTimer = window.setTimeout(() => {
+        settleTimer = 0
+        if (highQuality && !recording && !disposed) film()
+      }, 180)
+    }
   }
   controls.addEventListener('change', invalidate)
   function clear(group: T.Group) {
@@ -337,7 +345,6 @@ export function studio(
   }
 
   function rebuild(items: FurnitureItemData[], palette: Palette) {
-    if (advance) manual()
     itemsNow = items
     paletteNow = palette
     clear(model)
@@ -800,59 +807,7 @@ export function studio(
       valid: Number.isFinite(best),
     }
   }
-  let advance: ReturnType<typeof playback> | undefined
-  let paused = false,
-    waiting = false,
-    shown = -1
-  function manual() {
-    if (!advance && !waiting) return
-    advance = undefined
-    waiting = paused = false
-    canvas.style.filter = ''
-    const here = plan.rooms.findIndex((r) =>
-      inside(camera.position.x, camera.position.z, r.polygon),
-    )
-    report(here >= 0 ? here : shown, 'manual')
-    invalidate()
-  }
-  function pauseTour() {
-    if (!advance) return
-    paused = !paused
-    report(shown, paused ? 'paused' : 'playing')
-  }
-  function startTour() {
-    stop()
-    if (canvas.dataset.materials !== 'ready') {
-      waiting = true
-      report(-1, 'waiting')
-      return
-    }
-    waiting = false
-    const shots: Shot[] = []
-    plan.rooms.forEach((r, i) => {
-      if (r.polygon.length < 3) return
-      const spot = roomSpot(i)
-      if (spot.valid) shots.push(spot)
-    })
-    if (!shots.length) {
-      report(-1, 'blocked')
-      return
-    }
-    const free = (x: number, z: number) =>
-      x >= extent.min.x &&
-      x <= extent.max.x &&
-      z >= extent.min.y &&
-      z <= extent.max.y &&
-      clearPath(x, z, barriers)
-    const cues = sequence(shots, free, Math.max(span.x, span.y))
-    view(shots[0].index)
-    advance = playback(cues)
-    paused = false
-    shown = shots[0].index
-    report(shown, 'playing')
-  }
   function view(index: number) {
-    manual()
     renderer.shadowMap.needsUpdate = true
     walking = index >= 0 && !!plan.rooms[index]?.polygon.length
     controls.enabled = !walking
@@ -883,6 +838,34 @@ export function studio(
     camera.updateProjectionMatrix()
     invalidate()
   }
+  function dropPosition(
+    clientX: number,
+    clientY: number,
+    rect: DOMRect,
+  ): { roomIndex: number; position: [number, number, number] } | null {
+    if (!rect.width || !rect.height) return null
+    const raycaster = new T.Raycaster()
+    raycaster.setFromCamera(
+      new T.Vector2(
+        ((clientX - rect.left) / rect.width) * 2 - 1,
+        1 - ((clientY - rect.top) / rect.height) * 2,
+      ),
+      camera,
+    )
+    const point = raycaster.ray.intersectPlane(
+      new T.Plane(new T.Vector3(0, 1, 0), 0),
+      new T.Vector3(),
+    )
+    if (!point || !clearPath(point.x, point.z, barriers)) return null
+    const roomIndex = plan.rooms.findIndex((room) =>
+      inside(point.x, point.z, room.polygon),
+    )
+    if (roomIndex < 0) return null
+    return {
+      roomIndex,
+      position: [point.x, 0, point.z],
+    }
+  }
   const resize = new ResizeObserver(() => {
     const w = canvas.clientWidth,
       h = canvas.clientHeight
@@ -903,7 +886,6 @@ export function studio(
     'pointerdown',
     (e) => {
       if (!e.isPrimary || e.button !== 0) return
-      manual()
       canvas.focus({ preventScroll: true })
       canvas.setPointerCapture(e.pointerId)
       drag = { x: e.clientX, y: e.clientY, id: e.pointerId, moved: false }
@@ -978,9 +960,10 @@ export function studio(
   document.addEventListener('visibilitychange', stop, opts)
   window.addEventListener('blur', stop, opts)
   function key(k: string, down: boolean) {
-    if (down) manual()
+    if (recording) return
     if (down) keys.add(k)
     else keys.delete(k)
+    invalidate()
   }
   window.addEventListener(
     'keydown',
@@ -1014,32 +997,11 @@ export function studio(
   )
   window.addEventListener('keyup', (e) => key(e.code, false), opts)
 
-  let settleAt = 0
-  let last = 0
-  renderer.setAnimationLoop((now) => {
-    const dt = Math.min(0.05, (now - last) / 1000)
-    const previousTime = last
+  function draw(now: number) {
+    frame = 0
+    const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60
     last = now
-    if (advance && !paused && !document.hidden) {
-      const pose = advance(
-        Math.min(0.15, Math.max(0, (now - previousTime) / 1000)),
-      )
-      yaw = pose.yaw
-      camera.position.set(pose.x, eyeHeight, pose.z)
-      canvas.style.filter = pose.fade
-        ? 'brightness(' + (1 - pose.fade) + ')'
-        : ''
-      const here = plan.rooms.findIndex((r) =>
-        inside(pose.x, pose.z, r.polygon),
-      )
-      if (here >= 0 && here !== shown) {
-        shown = here
-        report(shown, 'playing')
-      }
-      invalidate()
-      if (pose.done) manual()
-    }
-    if (walking && keys.size) {
+    if (walking && keys.size && !recording) {
       const axis = (a: string, b: string) =>
         Number(keys.has(a)) - Number(keys.has(b))
       yaw += axis('ArrowLeft', 'ArrowRight') * dt * 1.18
@@ -1056,23 +1018,20 @@ export function studio(
         extent.containsPoint(new T.Vector2(x, z)) && clearPath(x, z, barriers)
       if (ok(p.x + v.x, p.z)) p.x += v.x
       if (ok(p.x, p.z + v.z)) p.z += v.z
-      invalidate()
+      dirty = true
     }
-    if (!dirty) {
-      if (highQuality && settleAt && now > settleAt) {
-        settleAt = 0
-        film()
+    if (dirty) {
+      if (walking) {
+        camera.position.y = eyeHeight
+        camera.rotation.set(pitch, yaw, 0, 'YXZ')
       }
-      return
+      renderer.render(scene, camera)
+      dirty = false
     }
-    settleAt = now + 180
-    if (walking) {
-      camera.position.y = eyeHeight
-      camera.rotation.set(pitch, yaw, 0, 'YXZ')
-    }
-    renderer.render(scene, camera)
-    dirty = false
-  })
+    if (keys.size && !recording && !disposed)
+      frame = requestAnimationFrame(draw)
+    else last = 0
+  }
   function light(dusk: boolean) {
     evening = dusk
     sun.position.set(center.x + 10, dusk ? 3.8 : 7.2, center.y - 12)
@@ -1095,45 +1054,39 @@ export function studio(
     renderer.shadowMap.needsUpdate = true
     invalidate()
   }
-  // Render the same camera in four tiles, independent of screen resolution.
-  // Limit the WebGL framebuffer to Full HD even on lower-memory phones.
-  async function photograph() {
+  function image() {
     if (canvas.dataset.materials !== 'ready')
       throw Error('Materials are still loading. Please try again shortly.')
     const out = document.createElement('canvas')
-    out.width = 3840
-    out.height = 2160
+    out.width = 1920
+    out.height = 1080
     const ctx = out.getContext('2d', { alpha: false })
-    if (!ctx) throw Error('Unable to allocate a 4K image on this device.')
+    if (!ctx) throw Error('Unable to prepare an image on this device.')
     const size = renderer.getSize(new T.Vector2())
     const aspect = camera.aspect
     const ratio = renderer.getPixelRatio()
-    const before = camera.position.clone()
     const shot = camera.clone()
-    if (!walking && aspect > 16 / 9)
+    if (!walking && aspect > 16 / 9) {
       shot.position
         .sub(controls.target)
         .multiplyScalar((aspect * 9) / 16)
         .add(controls.target)
+      shot.lookAt(controls.target)
+    }
+    shot.clearViewOffset()
+    shot.aspect = 16 / 9
+    shot.updateProjectionMatrix()
     try {
       renderer.setPixelRatio(1)
       renderer.setSize(1920, 1080, false)
-      if (
-        canvas.width !== 1920 ||
-        canvas.height !== 1080 ||
-        renderer.getContext().isContextLost()
-      )
-        throw Error('4K capture unavailable on this device.')
-      for (let y = 0; y < 2160; y += 1080)
-        for (let x = 0; x < 3840; x += 1920) {
-          shot.setViewOffset(3840, 2160, x, y, 1920, 1080)
-          renderer.render(scene, shot)
-          ctx.drawImage(canvas, x, y)
-        }
+      if (canvas.width !== 1920 || canvas.height !== 1080)
+        throw Error('Image capture is unavailable at this size on this device.')
+      renderer.render(scene, shot)
+      ctx.drawImage(canvas, 0, 0)
     } finally {
       renderer.setPixelRatio(ratio)
       renderer.setSize(size.x, size.y, false)
-      camera.position.copy(before)
+      composer?.setSize(size.x, size.y)
       invalidate()
     }
     return new Promise<Blob>((resolve, reject) =>
@@ -1145,10 +1098,209 @@ export function studio(
       ),
     )
   }
+  function video() {
+    if (canvas.dataset.materials !== 'ready')
+      throw Error('Materials are still loading. Please try again shortly.')
+    if (
+      typeof MediaRecorder === 'undefined' ||
+      typeof canvas.captureStream !== 'function'
+    )
+      throw Error('Video export is not supported in this browser.')
+    const mimeType = [
+      'video/webm;codecs=vp9',
+      'video/webm;codecs=vp8',
+      'video/webm',
+      'video/mp4',
+    ].find((type) => MediaRecorder.isTypeSupported(type))
+    if (!mimeType) throw Error('This browser does not support video export.')
+    if (recording) throw Error('A video export is already in progress.')
+    const shots = plan.rooms.map((_, index) => roomSpot(index))
+    if (!shots.length || shots.some((shot) => !shot.valid))
+      throw Error('A clear camera position could not be found in every room.')
+
+    const size = renderer.getSize(new T.Vector2())
+    const ratio = renderer.getPixelRatio()
+    const aspect = camera.aspect
+    const position = camera.position.clone()
+    const quaternion = camera.quaternion.clone()
+    const fov = camera.fov
+    const startYaw = yaw
+    const startPitch = pitch
+    const wasWalking = walking
+    const enabled = controls.enabled
+    const pointerEvents = canvas.style.pointerEvents
+    const wasCeilingVisible = ceiling.visible
+    const wasGardenVisible = garden.visible
+    const wasModelVisible = model.visible
+    const wasSunVisible = sun.visible
+    const wasSkyVisible = sky.visible
+    const background = scene.background
+    const chunks: Blob[] = []
+    let stream: MediaStream | undefined
+    let recorder: MediaRecorder | undefined
+    let finished = false
+    const areas = plan.rooms.map(({ polygon }) => {
+      let area = 0
+      polygon.forEach(([x, z], index) => {
+        const next = polygon[(index + 1) % polygon.length]
+        area += x * next[1] - next[0] * z
+      })
+      return Math.abs(area) / 2
+    })
+    const smallestArea = Math.min(...areas)
+    const largestArea = Math.max(...areas)
+    const roomDurations = areas.map((area) =>
+      largestArea > smallestArea
+        ? 8000 +
+          Math.round(
+            ((area - smallestArea) / (largestArea - smallestArea)) * 2000,
+          )
+        : 9000,
+    )
+    const cutDuration = 350
+    const totalDuration =
+      roomDurations.reduce((total, duration) => total + duration, 0) +
+      cutDuration * (shots.length - 1)
+
+    recording = true
+    keys.clear()
+    controls.enabled = false
+    canvas.style.pointerEvents = 'none'
+    if (frame) cancelAnimationFrame(frame)
+    frame = 0
+    last = 0
+
+    return new Promise<Blob>((resolve, reject) => {
+      function restore() {
+        controls.enabled = enabled
+        canvas.style.pointerEvents = pointerEvents
+        camera.position.copy(position)
+        camera.quaternion.copy(quaternion)
+        camera.aspect = aspect
+        camera.fov = fov
+        camera.updateProjectionMatrix()
+        walking = wasWalking
+        yaw = startYaw
+        pitch = startPitch
+        ceiling.visible = wasCeilingVisible
+        garden.visible = wasGardenVisible
+        model.visible = wasModelVisible
+        sun.visible = wasSunVisible
+        sky.visible = wasSkyVisible
+        scene.background = background
+        renderer.setPixelRatio(ratio)
+        renderer.setSize(size.x, size.y, false)
+        composer?.setSize(size.x, size.y)
+        stream?.getTracks().forEach((track) => track.stop())
+        recording = false
+        cancelVideo = undefined
+        if (!disposed) invalidate()
+      }
+      function finish(error?: Error, blob?: Blob) {
+        if (finished) return
+        finished = true
+        if (videoFrame) cancelAnimationFrame(videoFrame)
+        videoFrame = 0
+        if (recorder?.state === 'recording') recorder.stop()
+        restore()
+        if (error) reject(error)
+        else if (blob?.size) resolve(blob)
+        else reject(Error('Video export did not produce a file.'))
+      }
+      cancelVideo = () =>
+        finish(Error('Video export was interrupted because the viewer closed.'))
+      try {
+        renderer.setPixelRatio(1)
+        renderer.setSize(1024, 576, false)
+        if (canvas.width !== 1024 || canvas.height !== 576)
+          throw Error('Video capture is unavailable at this size on this device.')
+        walking = true
+        ceiling.visible = garden.visible = true
+        camera.aspect = 16 / 9
+        camera.fov = walkFov()
+        camera.updateProjectionMatrix()
+        composer?.setSize(1024, 576)
+        stream = canvas.captureStream(30)
+        recorder = new MediaRecorder(stream, { mimeType })
+        recorder.addEventListener('dataavailable', (event) => {
+          if (event.data.size) chunks.push(event.data)
+        })
+        recorder.addEventListener('error', () =>
+          finish(Error('Video recording failed. Try another export format.')),
+        )
+        recorder.addEventListener('stop', () =>
+          finish(undefined, new Blob(chunks, { type: mimeType })),
+        )
+        recorder.start(250)
+        const started = performance.now()
+        function capture(now: number) {
+          const elapsed = Math.min(totalDuration, now - started)
+          if (elapsed >= totalDuration) {
+            const lastShot = shots[shots.length - 1]
+            camera.position.set(lastShot.x, eyeHeight, lastShot.z)
+            yaw = lastShot.yaw + 0.75
+            pitch = 0
+            camera.rotation.set(pitch, yaw, 0, 'YXZ')
+            model.visible = wasModelVisible
+            ceiling.visible = wasCeilingVisible
+            garden.visible = wasGardenVisible
+            sun.visible = wasSunVisible
+            sky.visible = wasSkyVisible
+            scene.background = background
+            renderer.render(scene, camera)
+            recorder?.stop()
+            return
+          }
+
+          let index = 0
+          let phase = elapsed
+          while (
+            index < shots.length - 1 &&
+            phase >= roomDurations[index] + cutDuration
+          ) {
+            phase -= roomDurations[index] + cutDuration
+            index++
+          }
+          if (phase >= roomDurations[index]) {
+            model.visible = false
+            ceiling.visible = false
+            garden.visible = false
+            sun.visible = false
+            sky.visible = false
+            scene.background = new T.Color('#000000')
+            renderer.render(scene, camera)
+          } else {
+            model.visible = wasModelVisible
+            ceiling.visible = garden.visible = true
+            sun.visible = wasSunVisible
+            sky.visible = wasSkyVisible
+            scene.background = background
+            const shot = shots[index]
+            const progress = phase / roomDurations[index]
+            const eased = progress * progress * (3 - 2 * progress)
+            camera.position.set(shot.x, eyeHeight, shot.z)
+            yaw = shot.yaw - 0.75 + 1.5 * eased
+            pitch = 0
+            camera.rotation.set(pitch, yaw, 0, 'YXZ')
+          }
+          if (phase < roomDurations[index]) renderer.render(scene, camera)
+          videoFrame = requestAnimationFrame(capture)
+        }
+        videoFrame = requestAnimationFrame(capture)
+      } catch (reason) {
+        finish(
+          reason instanceof Error ? reason : Error('Video recording failed.'),
+        )
+      }
+    })
+  }
   function dispose() {
+    disposed = true
+    cancelVideo?.()
+    if (frame) cancelAnimationFrame(frame)
+    if (settleTimer) window.clearTimeout(settleTimer)
     events.abort()
     resize.disconnect()
-    renderer.setAnimationLoop(null)
     controls.dispose()
     clear(model)
     clear(ceiling)
@@ -1166,16 +1318,15 @@ export function studio(
     renderer.dispose()
   }
   return {
-    startTour,
-    pauseTour,
-    manual,
     rebuild,
     previewFinish,
     view,
+    dropPosition,
     key,
     light,
     quality,
-    photograph,
+    image,
+    video,
     dispose,
   }
 }

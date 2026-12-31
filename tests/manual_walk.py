@@ -1,4 +1,4 @@
-"""Verify playback, pause, resume and two paths back to manual control."""
+"""Verify room selection and manual movement remain available without a tour control."""
 from playwright.sync_api import sync_playwright
 import os
 with sync_playwright() as pw:
@@ -13,17 +13,15 @@ with sync_playwright() as pw:
         p.get_by_role('button', name=name,exact=True).click()
     p.get_by_text('Enter 3D home',exact=False).click()
     p.wait_for_selector('canvas[data-materials=ready]')
-    print('Loaded')
-    press('▶ Auto tour')
-    p.wait_for_selector('.cinema-controls')
-    print('Playing',p.locator('.cinema-controls span').inner_text())
-    press('Pause tour')
-    press('Resume tour')
-    press('Manual walk')
-    press('▶ Auto tour')
-    p.wait_for_selector('.cinema-controls')
-    p.keyboard.press('ArrowRight')
+    assert p.get_by_role('button',name='Auto tour',exact=True).count()==0
+    p.get_by_label('Viewpoint').select_option('0')
     p.wait_for_selector('.home3d-pad')
+    p.keyboard.down('KeyD')
+    p.wait_for_timeout(300)
+    p.keyboard.up('KeyD')
+    press('Export')
+    assert p.get_by_role('menuitem',name='Download image').is_visible()
+    assert p.get_by_role('menuitem',name='Download video').is_visible()
     assert not errors,errors
-    print('Pause, resume and manual handoff passed')
+    print('Manual room navigation and export menu passed')
     b.close()

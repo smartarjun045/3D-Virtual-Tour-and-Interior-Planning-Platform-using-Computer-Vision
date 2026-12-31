@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { export4K } from './export4K'
+import { exportImage } from './exportImage'
 
 /** Local, self-contained GLB/glTF preview. External resources are deliberately rejected. */
 export default function ModelViewer({ file }: { file: File }) {
@@ -85,8 +85,8 @@ export default function ModelViewer({ file }: { file: File }) {
     {error && <p role="alert">{error}</p>}
     <button disabled={!ready} onClick={() => {
       const state = renderState.current
-      if (state) export4K(state.renderer, state.scene, state.camera).catch(reason => setError(reason.message))
-    }}>Download 4K PNG</button>
+      if (state) exportImage(state.renderer, state.scene, state.camera).catch(reason => setError(reason.message))
+    }}>Download image</button>
     <div ref={host} style={{ height: '65vh', minHeight: 400 }} />
   </section>
 }

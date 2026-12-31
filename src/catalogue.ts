@@ -258,7 +258,7 @@ export const CATALOG_ITEMS: CatalogItemDef[] = [
 
 export function modelCard(index: number) {
   return {
-    backgroundImage: 'url(/tours/catalogue.webp)',
+    backgroundImage: `url(${import.meta.env.BASE_URL}tours/catalogue.webp)`,
     backgroundSize: '400% 1000%',
     backgroundPosition:
       ((index % 4) * 100) / 3 + '% ' + (Math.floor(index / 4) * 100) / 9 + '%',

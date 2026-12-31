@@ -1,18 +1,18 @@
 # 3D Interior Planning Platform
 
-## Explore the 4K design studio
+## Explore the 3D design studio
 
-Choose **Enter 3D home** on the homepage to open an editable sample without signing in. Changes to the sample stay in the current browser. Use **Open 4K** to view the selected sample or **Save 4K** in the viewer to export your own 3840 × 2160 JPEG without controls. The export uses a 16:9 frame. On a portrait screen it includes a wider view.
+Choose **Enter 3D home** on the homepage to open an editable sample without signing in. Changes to the sample stay in the current browser. Choose **Export** in the viewer to download a 1920 × 1080 JPG or a first-person walkthrough video that spends 8–10 seconds in each room.
 
 [Living room](public/tours/living.webp) · [Bedroom](public/tours/bedroom.webp) · [Kitchen](public/tours/kitchen.webp) · [Dusk](public/tours/night.webp) · [Complete plan](public/tours/plan.webp)
 
-![Furniture catalogue](docs/catalogue-4k.jpg)
+![Furniture catalogue](docs/catalogue.jpg)
 
-1. Choose **Catalogue** to search 22 pieces by room or indicative price. Select a piece to orbit its 3D model and inspect its approximate dimensions in centimetres.
+1. Choose **Catalogue** to search 40 pieces by room or indicative price. Drag a catalogue card into the 3D home to place it directly, or select a piece to orbit its model and inspect approximate dimensions in centimetres.
 2. Set its room, style, finish and scale. Select **Add to room**, then use the 3D inspector to rotate or move it. On **2D plan**, choose the item and tap its new location inside a room.
 3. **Style advisor** ranks pieces using the chosen palette and categories missing from the design. Applying a palette changes finishes while preserving the placement and inventory. Use **Undo** or **Redo** for recent edits during the session.
 
-The supplied views are rendered samples. Image export resolution does not imply 4K source textures, measured architectural accuracy or photorealism. For release status and the browser checks, see [validation and acceptance](docs/validation.md).
+The supplied views are rendered samples. Export resolution does not imply measured architectural accuracy or photorealism. For release status and the browser checks, see [validation and acceptance](docs/validation.md).
 
 ## Walk through and customize a home
 
@@ -51,8 +51,6 @@ To enable GitHub sign-in, create a GitHub OAuth App after the API is deployed. S
 Google sign-in requires a Google OAuth **Web application** client ID. Add `https://smartarjun045.github.io` and `http://localhost:3000` as authorized JavaScript origins in Google Cloud Console. Set `VITE_GOOGLE_CLIENT_ID` in the local `.env` and as a GitHub Actions repository variable with the same name, then rebuild/redeploy. This client ID is public browser configuration; never put a client secret in frontend variables. To change the name shown on Google's consent screen, open **Google Auth Platform → Branding** in that project and change **App name** (for example, to “3D Interior Platform”).
 
 ### Recovery
-
-The version before the 4K studio is on [recovery/before-4k-studio-20261231](https://github.com/smartarjun045/3D-Virtual-Tour-and-Interior-Planning-Platform-using-Computer-Vision/tree/recovery/before-4k-studio-20261231) at `d31cc1e`.
 
 The first walkthrough version is on [recovery/before-pbr-20261231](https://github.com/smartarjun045/3D-Virtual-Tour-and-Interior-Planning-Platform-using-Computer-Vision/tree/recovery/before-pbr-20261231) at `6422af3`.
 

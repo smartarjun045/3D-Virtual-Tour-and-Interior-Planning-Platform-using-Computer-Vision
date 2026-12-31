@@ -179,34 +179,73 @@
     max-height: calc(100% - 275px);
   }
 }
-.home3d .cinema-start {
-  background: #b83c0e;
-  color: #fff;
+.export-control {
+  position: relative;
 }
-.cinema-controls {
+.home3d .export-menu {
   position: absolute;
-  bottom: 16px;
-  left: 50%;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  width: max-content;
-  max-width: calc(100% - 24px);
-  padding: 8px 12px;
-  border: 1px solid #ffffff45;
+  z-index: 20;
+  top: calc(100% + 7px);
+  left: 0;
+  display: grid;
+  width: 220px;
+  gap: 5px;
+  padding: 7px;
+  border: 1px solid #ffffff70;
   border-radius: 12px;
-  background: #14221fec;
+  background: #fffcf8;
+  box-shadow: 0 8px 26px #142a2233;
+}
+.home3d .export-menu button {
+  display: grid;
+  width: 100%;
+  max-width: none;
+  gap: 2px;
+  text-align: left;
+  color: #213c34;
+  background: #efeee7;
+}
+.home3d .export-menu button:hover:not(:disabled) {
+  color: white;
+  background: #345549;
+}
+.export-menu small {
+  font-weight: 400;
+  opacity: 0.8;
+}
+.home3d .home3d-bar {
+  z-index: 30;
+}
+.home3d .home3d-panel {
+  z-index: 20;
+}
+.home3d.drop-active::after {
+  position: absolute;
+  z-index: 15;
+  inset: 62px 12px 58px;
+  display: grid;
+  place-items: center;
+  border: 2px dashed #f4d0a2;
+  border-radius: 18px;
+  background: #14332a55;
   color: #fff;
+  content: 'Drop furniture inside a room';
+  font-size: clamp(14px, 2vw, 22px);
+  font-weight: 700;
+  pointer-events: none;
 }
-.cinema-controls span {
-  font-weight: 600;
+.home3d-drop-status {
+  position: absolute;
+  z-index: 16;
+  bottom: 66px;
+  left: 50%;
+  max-width: calc(100% - 24px);
+  padding: 9px 13px;
+  transform: translateX(-50%);
+  border: 1px solid #ffffff50;
+  border-radius: 10px;
+  background: #162523ed;
+  color: white;
   text-align: center;
-}
-@container (max-width:530px) {
-  .cinema-controls span {
-    width: 100%;
-  }
+  pointer-events: none;
 }

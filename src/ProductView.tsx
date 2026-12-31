@@ -59,6 +59,7 @@ export function showroom(canvas: HTMLCanvasElement, ready: () => void) {
   const render = () => renderer.render(scene, camera)
   orbit.addEventListener('change', render)
   const assets = loadHomeAssets(ready)
+  ready()
   let current: T.Group | undefined
   function clear() {
     if (!current) return
@@ -146,11 +147,15 @@ export default function ProductView({
   const engine = useRef<ReturnType<typeof showroom> | null>(null)
   const [fallback, setFallback] = useState(false)
   const [ready, setReady] = useState(false)
+  const [assetRevision, setAssetRevision] = useState(0)
   const [size, setSize] = useState('')
   useEffect(() => {
     let instance: ReturnType<typeof showroom>
     try {
-      instance = showroom(canvas.current!, () => setReady(true))
+      instance = showroom(canvas.current!, () => {
+        setReady(true)
+        setAssetRevision((revision) => revision + 1)
+      })
     } catch {
       setFallback(true)
       return
@@ -160,7 +165,7 @@ export default function ProductView({
   }, [])
   useEffect(() => {
     if (ready && engine.current) setSize(engine.current.show(item, finish))
-  }, [ready, item, finish])
+  }, [ready, assetRevision, item, finish])
   if (fallback)
     return (
       <>

@@ -98,7 +98,7 @@ body,
 .show-head .forest,
 .collection button.place,
 .main-content .button,
-.home3d button.capture4k {
+.home3d button.export-home {
   background: var(--forest);
   color: white;
   padding: 14px 21px;
@@ -171,17 +171,6 @@ body,
   height: 100%;
   object-fit: cover;
   inset: 0;
-}
-.cover-frame .uhd {
-  position: absolute;
-  top: 18px;
-  right: 18px;
-  background: #fcf9f0ed;
-  color: var(--ink);
-  font-weight: 600;
-  font-size: 13px;
-  border-radius: 30px;
-  padding: 10px 17px;
 }
 .cover-nav {
   position: absolute;
@@ -449,6 +438,16 @@ body,
   border-radius: 10px;
   overflow: hidden;
 }
+.coll-grid button[draggable='true'] {
+  cursor: grab;
+}
+.coll-grid button[draggable='true']:active {
+  cursor: grabbing;
+}
+.drag-hint {
+  margin: 3px 0 7px;
+  color: #53605a;
+}
 .coll-grid button > div {
   border-radius: 0;
   width: 100%;
@@ -469,6 +468,15 @@ body,
   padding: 0 0 10px;
   aspect-ratio: auto;
   text-align: center;
+}
+.product-view-loading {
+  display: grid;
+  aspect-ratio: 10 / 7;
+  place-items: center;
+  border-radius: 12px;
+  background: #e8e1d6;
+  color: #53605a;
+  font-weight: 600;
 }
 .product-view canvas {
   display: block;
@@ -557,11 +565,11 @@ body,
 .home3d-bar button:hover,
 .home3d-bar button:active,
 .home3d-bar button[aria-pressed='true'],
-.home3d .capture4k:hover {
+.home3d .export-home:hover {
   background: #345549;
   color: white;
 }
-.home3d button.capture4k {
+.home3d button.export-home {
   font-size: 12px;
   padding: 9px 12px;
 }
@@ -1087,7 +1095,7 @@ body,
     max-width: 125px;
   }
   .home3d-bar button,
-  .home3d-bar button.capture4k {
+  .home3d-bar button.export-home {
     padding: 8px 6px;
     font-size: 11px;
   }
@@ -1119,7 +1127,7 @@ button:focus-visible {
 .demo-space .button,
 .collection button.place,
 .show-head .forest,
-.home3d button.capture4k {
+.home3d button.export-home {
   border: 1px solid #e99a7c;
   border-radius: 11px;
   background: linear-gradient(135deg, #e36c45, #bd4829);
@@ -1135,7 +1143,7 @@ button:focus-visible {
 .demo-space .button:hover:not(:disabled),
 .collection button.place:hover:not(:disabled),
 .show-head .forest:hover:not(:disabled),
-.home3d button.capture4k:hover:not(:disabled) {
+.home3d button.export-home:hover:not(:disabled) {
   transform: translateY(-2px);
   border-color: #f2ad91;
   background: linear-gradient(135deg, #f17d55, #ce5130);
@@ -1145,7 +1153,7 @@ button:focus-visible {
 .demo-space .button:active:not(:disabled),
 .collection button.place:active:not(:disabled),
 .show-head .forest:active:not(:disabled),
-.home3d button.capture4k:active:not(:disabled) {
+.home3d button.export-home:active:not(:disabled) {
   transform: translateY(0) scale(0.985);
 }
 .app-shell .outline-button {
@@ -1182,7 +1190,7 @@ button:focus-visible {
   .demo-space .button:hover:not(:disabled),
   .collection button.place:hover:not(:disabled),
   .show-head .forest:hover:not(:disabled),
-  .home3d button.capture4k:hover:not(:disabled),
+  .home3d button.export-home:hover:not(:disabled),
   .app-shell .outline-button:hover:not(:disabled) {
     transform: none;
   }

@@ -1,10 +1,11 @@
 import { modelCard } from './catalogue'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import type { CatalogItemDef } from './BlueprintEditor'
 import type { FurnitureItemData, Finish } from './furnish'
 import { initial, options } from './furnish'
-import ProductView from './ProductView'
 import type { ThreeDFloorplannerBlueprint as Plan } from './geminiService'
+
+const ProductView = lazy(() => import('./ProductView'))
 
 export const schemes = {
   Scandinavian: ['#f5eee2', '#849790', '#c69863', '#ece4d3'],
@@ -126,7 +127,15 @@ export function Collection({
       </div>
       {item && candidate ? (
         <div className="piece">
-          <ProductView item={item} finish={finish} />
+          <Suspense
+            fallback={
+              <div className="product-view-loading" role="status">
+                Preparing preview…
+              </div>
+            }
+          >
+            <ProductView item={item} finish={finish} />
+          </Suspense>
           <h3>{item.name}</h3>
           <p>{item.description}</p>
           <strong>
@@ -251,9 +260,28 @@ export function Collection({
             </select>
           </div>
           <small>{ranked.length} pieces · Indicative prices</small>
+          <small className="drag-hint">
+            Drag a piece onto the 3D home to place it
+          </small>
           <div className="coll-grid">
             {ranked.map(({ f, i, reason }) => (
-              <button key={i} onClick={() => open(i)}>
+              <button
+                key={i}
+                draggable
+                onDragStart={(event) => {
+                  event.dataTransfer.effectAllowed = 'copy'
+                  event.dataTransfer.setData(
+                    'application/x-smartestate-product',
+                    f.name,
+                  )
+                  event.dataTransfer.setData(
+                    'application/x-smartestate-finish',
+                    JSON.stringify(advisor ? finishFor(style, f.category) : {}),
+                  )
+                  event.dataTransfer.setData('text/plain', f.name)
+                }}
+                onClick={() => open(i)}
+              >
                 <div style={modelCard(i)} />
                 <strong>{f.name}</strong>
                 <span>₹{f.price?.toLocaleString('en-IN')}</span>

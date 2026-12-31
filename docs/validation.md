@@ -1,4 +1,4 @@
-# 4K studio validation
+# Interior studio validation
 
 **Status** — Local production build and automated browser checks. Human acceptance and live deployment approval are pending.
 
@@ -18,17 +18,17 @@ Set `CHROMIUM` to use another Chromium executable or `BASE_URL` to change the lo
 
 - Production TypeScript and Vite build. Vite warns that the dynamically loaded 3D editor chunk exceeds 500 kB. The homepage loads separately.
 - Geometry and model checks for openings, obstacles, imports, variants, material maps and embedded glTF resources.
-- Chromium at desktop widths and a simulated 390 × 844 phone viewport. Checks include the gallery, sign-in dialog layout, 22 catalogue entries, search, 3D product detail, placement, undo, redo, style application, 2D repositioning and page overflow.
-- A downloaded frame from the live canvas is checked for 3840 × 2160 dimensions and nonblank pixel values. All five sample images were independently checked for the same dimensions.
+- Chromium at desktop widths and a simulated 390 × 844 phone viewport. Checks include the gallery, sign-in dialog layout, 40 catalogue entries, search, 3D product detail, placement, undo, redo, style application, 2D repositioning and page overflow.
+- A downloaded frame from the live canvas is checked for 1920 × 1080 dimensions and nonblank pixel values. The browser check also downloads the full-home video walkthrough.
 
 ## Human acceptance checklist
 
 | Scenario | Expected result | Status |
 | --- | --- | --- |
 | Compare a known measured plan with the converted layout | Room boundaries, scale, doors and windows agree with the source within a tolerance agreed by the reviewer | Pending |
-| Walk and customize on a physical phone and laptop | Movement, viewpoint, controls and image export are comfortable on both devices | Pending |
+| Walk, customize and drag furniture on a physical phone and laptop | Movement, viewpoint, controls, drag placement and image/video export are comfortable on both devices | Pending |
 | Choose furniture, inspect it and save a named layout | Finish, position, scale and room match after restore in the same browser | Pending |
-| Check lighting and 4K output | Daylight and dusk look natural to the reviewer and the frame contains no controls or visible tile seams | Pending |
+| Check lighting and image/video output | Daylight and dusk look natural to the reviewer and exported media contains no controls | Pending |
 
 Record the build commit, device, reviewer, date and defects before sign-off.
 

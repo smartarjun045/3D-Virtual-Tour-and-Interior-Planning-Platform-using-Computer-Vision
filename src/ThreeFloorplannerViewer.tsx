@@ -1,6 +1,7 @@
 import { defaultArt } from './gallery'
-import { useEffect, useRef, useState } from 'react'
+import { type DragEvent, useEffect, useRef, useState } from 'react'
 import { studio, type Palette } from './interior'
+import { CATALOG_ITEMS, type CatalogItemDef } from './catalogue'
 import {
   initial,
   options,
@@ -18,6 +19,12 @@ interface Props {
   furnitureList?: FurnitureItemData[]
   onOpenFullCadStudio?: () => void
   onAddFurniture?: (item: FurnitureItemData) => void
+  onDropFurniture?: (
+    product: CatalogItemDef,
+    roomIndex: number,
+    finish: Finish,
+    position: [number, number, number],
+  ) => void
   onRemoveFurniture?: (id: string) => void
   onMoveFurniture?: (
     id: string,
@@ -31,6 +38,15 @@ interface Props {
 }
 
 const empty: FurnitureItemData[] = []
+function download(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 30000)
+}
+
 function colorOnlyPaletteChanges(
   previous: Palette,
   next: Palette,
@@ -57,6 +73,7 @@ export default function ThreeFloorplannerViewer({
   blueprint: bp,
   furnitureList = empty,
   onOpenFullCadStudio,
+  onDropFurniture,
   onMoveFurniture,
   onRemoveFurniture,
   palette,
@@ -76,30 +93,69 @@ export default function ThreeFloorplannerViewer({
   const [id, select] = useState('')
   const [error, setError] = useState(false)
   const [room, setRoom] = useState(walk && bp?.rooms.length ? 0 : -1)
-  const [tour, setTour] = useState({ index: -1, mode: 'manual' })
-  const keepPosition = useRef<number | null>(null)
-  const touring = ['waiting', 'paused', 'playing'].includes(tour.mode)
   const [immersive, setImmersive] = useState(false)
-  const [detail, setDetail] = useState(() => window.innerWidth >= 740)
+  const [detail, setDetail] = useState(false)
   const [capturing, setCapturing] = useState(false)
-  async function export4K() {
+  const [exportOpen, setExportOpen] = useState(false)
+  const [dragActive, setDragActive] = useState(false)
+  const [dropMessage, setDropMessage] = useState('')
+  const dropMessageTimer = useRef<number | null>(null)
+  useEffect(
+    () => () => {
+      if (dropMessageTimer.current !== null)
+        window.clearTimeout(dropMessageTimer.current)
+    },
+    [],
+  )
+  function showDropMessage(message: string) {
+    setDropMessage(message)
+    if (dropMessageTimer.current !== null)
+      window.clearTimeout(dropMessageTimer.current)
+    dropMessageTimer.current = window.setTimeout(() => {
+      setDropMessage('')
+      dropMessageTimer.current = null
+    }, 2600)
+  }
+  function exportName(extension: string) {
+    return (
+      'Home-' +
+      (bp?.rooms[room]?.name || 'Overview').replace(/[^a-z0-9]+/gi, '-') +
+      '-' +
+      (evening ? 'Dusk' : 'Day') +
+      '.' +
+      extension
+    )
+  }
+  function exportVideoName(extension: string) {
+    return 'Home-Full-Walkthrough-' + (evening ? 'Dusk' : 'Day') + '.' + extension
+  }
+  async function exportImage() {
     if (!engine.current || capturing) return
     setCapturing(true)
+    setExportOpen(false)
     try {
-      const blob = await engine.current.photograph()
-      const link = document.createElement('a')
-      link.href = URL.createObjectURL(blob)
-      link.download =
-        'Home-' +
-        (bp?.rooms[room]?.name || 'Overview').replace(/[^a-z0-9]+/gi, '-') +
-        '-' +
-        (evening ? 'Dusk' : 'Day') +
-        '-4K.jpg'
-      link.click()
-      setTimeout(() => URL.revokeObjectURL(link.href), 30000)
+      download(await engine.current.image(), exportName('jpg'))
     } catch (e) {
       window.alert(
         e instanceof Error ? e.message : 'Unable to export the image.',
+      )
+    } finally {
+      setCapturing(false)
+    }
+  }
+  async function exportVideo() {
+    if (!engine.current || capturing) return
+    setCapturing(true)
+    setExportOpen(false)
+    try {
+      const blob = await engine.current.video()
+      download(
+        blob,
+        exportVideoName(blob.type.includes('mp4') ? 'mp4' : 'webm'),
+      )
+    } catch (e) {
+      window.alert(
+        e instanceof Error ? e.message : 'Unable to export the video.',
       )
     } finally {
       setCapturing(false)
@@ -109,14 +165,7 @@ export default function ThreeFloorplannerViewer({
   useEffect(() => {
     if (!bp || !canvas.current) return
     try {
-      setTour({ index: -1, mode: 'manual' })
-      const instance = studio(canvas.current, bp, select, (index, mode) => {
-        setTour({ index, mode })
-        if (mode === 'manual' && index >= 0) {
-          keepPosition.current = index
-          setRoom(index)
-        }
-      })
+      const instance = studio(canvas.current, bp, select)
       engine.current = instance
       setDetail(instance.quality(detail))
       return () => {
@@ -150,17 +199,10 @@ export default function ThreeFloorplannerViewer({
     }
     rendered.current = { blueprint: bp, furnitureList, palette: finishes }
   }, [bp, furnitureList, finishes])
-  useEffect(() => {
-    if (keepPosition.current !== room) engine.current?.view(room)
-    keepPosition.current = null
-  }, [bp, room])
-  useEffect(() => {
-    keepPosition.current = null
-  }, [tour.mode])
+  useEffect(() => engine.current?.view(room), [bp, room])
   useEffect(() => engine.current?.light(evening), [bp, evening])
   useEffect(() => {
     if (!focus) return
-    engine.current?.manual()
     setImmersive(false)
     select(focus.id)
     setRoom(focus.index)
@@ -244,8 +286,107 @@ export default function ThreeFloorplannerViewer({
     const [x, y, z] = item.position
     onMoveFurniture?.(id, [x + dx, y, z + dz], (item.rotation || 0) + angle)
   }
+  function finishFromDrop(raw: string): Finish | null {
+    if (!raw) return {}
+    let value: unknown
+    try {
+      value = JSON.parse(raw)
+    } catch {
+      return null
+    }
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+      return null
+    const data = value as Record<string, unknown>
+    for (const [key, entry] of Object.entries(data)) {
+      if (
+        (key === 'color' || key === 'accent' || key === 'style') &&
+        typeof entry === 'string'
+      )
+        continue
+      if (key === 'size' && typeof entry === 'number' && Number.isFinite(entry))
+        continue
+      return null
+    }
+    return {
+      color: typeof data.color === 'string' ? data.color : undefined,
+      accent: typeof data.accent === 'string' ? data.accent : undefined,
+      style: typeof data.style === 'string' ? data.style : undefined,
+      size: typeof data.size === 'number' ? data.size : undefined,
+    }
+  }
+  function dropProduct(event: DragEvent<HTMLDivElement>) {
+    event.preventDefault()
+    setDragActive(false)
+    const name =
+      event.dataTransfer.getData('application/x-smartestate-product') ||
+      event.dataTransfer.getData('text/plain')
+    const product = CATALOG_ITEMS.find((entry) => entry.name === name)
+    if (!product) {
+      showDropMessage('Choose a furniture card from the catalogue.')
+      return
+    }
+    const finish = finishFromDrop(
+      event.dataTransfer.getData('application/x-smartestate-finish'),
+    )
+    if (!finish) {
+      showDropMessage('Could not read the dragged furniture finish.')
+      return
+    }
+    const rect = canvas.current?.getBoundingClientRect()
+    if (!rect || !onDropFurniture) {
+      showDropMessage('Furniture placement is unavailable here.')
+      return
+    }
+    const drop = engine.current?.dropPosition(
+      event.clientX,
+      event.clientY,
+      rect,
+    )
+    if (!drop) {
+      showDropMessage('Drop the furniture on clear floor inside a room.')
+      return
+    }
+    onDropFurniture(product, drop.roomIndex, finish, drop.position)
+    showDropMessage(
+      product.name +
+        ' added to ' +
+        (bp?.rooms[drop.roomIndex]?.name || 'the home'),
+    )
+  }
   return (
-    <div className={immersive ? 'home3d immersive' : 'home3d'}>
+    <div
+      className={[
+        'home3d',
+        immersive ? 'immersive' : '',
+        dragActive ? 'drop-active' : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      onDragOver={(event) => {
+        if (
+          !event.dataTransfer.types.includes(
+            'application/x-smartestate-product',
+          )
+        )
+          return
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'copy'
+        setDragActive(true)
+        if (dropMessage) {
+          setDropMessage('')
+          if (dropMessageTimer.current !== null)
+            window.clearTimeout(dropMessageTimer.current)
+          dropMessageTimer.current = null
+        }
+      }}
+      onDragLeave={(event) => {
+        const related = event.relatedTarget
+        if (related instanceof Node && event.currentTarget.contains(related))
+          return
+        setDragActive(false)
+      }}
+      onDrop={dropProduct}
+    >
       {immersive && (
         <button
           className="show-home-controls"
@@ -259,35 +400,7 @@ export default function ThreeFloorplannerViewer({
         tabIndex={0}
         aria-label="3D home. Drag to look up, down, and around. Select a room to walk."
       />
-      {touring && (
-        <div className="cinema-controls">
-          <span aria-live="polite">
-            {tour.index < 0 ? 'Preparing tour…' : bp.rooms[tour.index]?.name}
-          </span>
-          {tour.mode !== 'waiting' && (
-            <button onClick={() => engine.current?.pauseTour()}>
-              {tour.mode === 'paused' ? 'Resume tour' : 'Pause tour'}
-            </button>
-          )}
-          <button onClick={() => engine.current?.manual()}>Manual walk</button>
-        </div>
-      )}
-      {!touring && (
-        <div className="home3d-bar">
-          <button
-            className="cinema-start"
-            onClick={() => {
-              select('')
-              engine.current?.startTour()
-            }}
-          >
-            ▶ Auto tour
-          </button>
-          {tour.mode === 'blocked' && (
-            <span role="status">
-              No clear viewpoint. Move furniture in the 2D plan.
-            </span>
-          )}
+      <div className="home3d-bar">
           <select
             aria-label="Viewpoint"
             value={room}
@@ -351,15 +464,34 @@ export default function ThreeFloorplannerViewer({
           >
             ⛶ Full
           </button>
-          <button className="capture4k" disabled={capturing} onClick={export4K}>
-            {capturing ? 'Rendering…' : 'Save 4K'}
-          </button>
+          <div className="export-control">
+            <button
+              className="export-home"
+              aria-expanded={exportOpen}
+              aria-haspopup="menu"
+              disabled={capturing}
+              onClick={() => setExportOpen(!exportOpen)}
+            >
+              {capturing ? 'Exporting…' : 'Export'}
+            </button>
+            {exportOpen && (
+              <div className="export-menu" role="menu" aria-label="Export home">
+                <button role="menuitem" onClick={exportImage}>
+                  Download image
+                  <small>JPG · 1920 × 1080</small>
+                </button>
+                <button role="menuitem" onClick={exportVideo}>
+                  Download video
+                  <small>All rooms · 8–10 seconds per room</small>
+                </button>
+              </div>
+            )}
+          </div>
           {onOpenFullCadStudio && (
             <button onClick={onOpenFullCadStudio}>Open studio</button>
           )}
-        </div>
-      )}
-      {!touring && target && (
+      </div>
+      {target && (
         <div className="home3d-panel">
           <div>
             <strong>{target.name}</strong>
@@ -477,7 +609,7 @@ export default function ThreeFloorplannerViewer({
           </div>
         </div>
       )}
-      {!touring && room >= 0 && (
+      {room >= 0 && (
         <div className="home3d-pad">
           {['KeyW', 'KeyA', 'KeyS', 'KeyD'].map((k, i) => (
             <button
@@ -496,7 +628,12 @@ export default function ThreeFloorplannerViewer({
           ))}
         </div>
       )}
-      {!touring && !target && (
+      {dropMessage && (
+        <span className="home3d-drop-status" role="status">
+          {dropMessage}
+        </span>
+      )}
+      {!target && (
         <span className="home3d-tip">
           {room < 0
             ? 'Drag to orbit · Scroll or pinch to zoom · Select a room to walk'

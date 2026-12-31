@@ -5,6 +5,14 @@ import os
 with sync_playwright() as pw:
  b=pw.chromium.launch(executable_path=os.getenv('CHROMIUM'),args=['--enable-unsafe-swiftshader','--use-angle=swiftshader'])
  p=b.new_page(viewport={'width':1366,'height':830})
+ p.add_init_script("""(() => {
+  const createObjectURL = URL.createObjectURL.bind(URL)
+  URL.createObjectURL = (value) => {
+   if (value instanceof Blob && value.type.startsWith('video/'))
+    window.recordedVideoBlob = value
+   return createObjectURL(value)
+  }
+ })()""")
  errors=[]
  p.on('pageerror',lambda e:errors.append(str(e)))
  p.on('console',lambda m:print(m.text[:220]) if m.type in ['warning','error'] else None)
@@ -16,6 +24,7 @@ with sync_playwright() as pw:
   assert p.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),name+' overflow'
   print(name,'passed')
  def btn(name):p.get_by_role('button',name=name,exact=True).click()
+ def menu(name):p.get_by_role('menuitem',name=name).click()
  snap('homepage')
  assert p.locator('.uhd').count()==0
  btn('Pause slideshow')
@@ -35,13 +44,52 @@ with sync_playwright() as pw:
  p.locator('.coll-grid button').first.wait_for()
  assert p.locator('.coll-grid button').count()==40
  p.wait_for_selector('canvas[data-materials=ready]')
+ room_count=p.locator('select[aria-label="Viewpoint"] option').count()-1
+ assert room_count>0
  snap('catalogue')
+ stage=p.locator('.home3d')
+ box=stage.bounding_box()
+ p.locator('.coll-grid button').filter(has_text='Potted palm').drag_to(
+  stage,
+  target_position={'x':box['width']*0.28,'y':box['height']*0.7}
+ )
+ p.wait_for_function("JSON.parse(localStorage.getItem('home3d:v1:guided-sample')).items.some(i=>i.name==='Potted palm')")
+ print('Drag placement passed')
+ btn('Export')
  with p.expect_download() as shot:
-  btn('Save 4K')
+  menu('Download image')
  with Image.open(shot.value.path()) as pic:
-  assert pic.size==(3840,2160)
+  assert pic.size==(1920,1080)
   assert pic.convert('L').getextrema()[1]-pic.convert('L').getextrema()[0]>75
- print('4K export passed')
+ print('Image export passed')
+ btn('Export')
+ with p.expect_download() as clip:
+  menu('Download video')
+ assert clip.value.suggested_filename.endswith(('.webm','.mp4'))
+ assert Path(clip.value.path()).stat().st_size>10000
+ duration=p.evaluate("""async () => {
+  const video=document.createElement('video')
+  video.muted=true
+  const metadata=new Promise((resolve,reject) => {
+   video.onloadedmetadata=resolve
+   video.onerror=()=>reject(Error('Downloaded video could not be decoded.'))
+  })
+  video.src=URL.createObjectURL(window.recordedVideoBlob)
+  await metadata
+  video.playbackRate=8
+  await video.play()
+  await new Promise(resolve=>setTimeout(resolve,8000))
+  return {
+   currentTime:video.currentTime,
+   duration:video.duration,
+   playbackRate:video.playbackRate,
+   ended:video.ended,
+   readyState:video.readyState,
+   networkState:video.networkState
+  }
+ }""")
+ assert duration['ended'] and duration['currentTime']>0,duration
+ print(f'Video export passed ({room_count} rooms, {duration["currentTime"]:.1f}s)')
  p.get_by_label('Search furniture').fill('Full Bed')
  assert p.locator('.coll-grid button').count()==1
  p.locator('.coll-grid button').first.click()

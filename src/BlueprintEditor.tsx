@@ -641,7 +641,13 @@ export default function BlueprintEditor({
     setActiveTab('3d')
     notice(style + ' finishes applied · Undo to revert')
   }
-  function place(product: CatalogItemDef, index: number, finish: Finish) {
+  function place(
+    product: CatalogItemDef,
+    index: number,
+    finish: Finish,
+    droppedAt?: [number, number, number],
+    keepCatalogue = false,
+  ) {
     const dest = parsedBlueprint.rooms[index]
     if (!dest) return
     const id = 'furniture-' + Date.now()
@@ -651,7 +657,9 @@ export default function BlueprintEditor({
       product.category,
       0,
     )
-    const pos = coords.pos
+    const pos: [number, number, number] = droppedAt
+      ? [droppedAt[0], coords.pos[1], droppedAt[2]]
+      : [...coords.pos]
     const xs = dest.polygon.map((p) => p[0]),
       zs = dest.polygon.map((p) => p[1])
     const occupied = furnitureList.filter(
@@ -694,7 +702,7 @@ export default function BlueprintEditor({
     setChosen(id)
     setFocus({ id, index })
     setActiveTab('3d')
-    setPanel(null)
+    if (!keepCatalogue) setPanel(null)
     notice(product.name + ' added to ' + dest.name)
   }
   function contains(x: number, z: number, points: [number, number][]) {
@@ -755,6 +763,9 @@ export default function BlueprintEditor({
       }}
       onMoveFurniture={move}
       onRemoveFurniture={remove}
+      onDropFurniture={(product, index, finish, position) =>
+        place(product, index, finish, position, true)
+      }
     />
   )
   if (room === 'walk') return view
