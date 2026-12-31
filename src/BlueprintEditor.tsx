@@ -85,7 +85,8 @@ const DEFAULT_HOME1: ThreeDFloorplannerBlueprint = {
     { position: [-4.88, -9], width: 1.2, type: 'door' },
     { position: [-2, -2], width: 0.9, type: 'door' },
     { position: [1, 1], width: 0.9, type: 'door' },
-    { position: [-3, 4], width: 1, type: 'door' },
+    // Bath entrance on the guest-bedroom partition. Keep the kitchen wall solid.
+    { position: [-1, 5.6], width: 1, type: 'door' },
     { position: [1.72, 4], width: 0.9, type: 'door' },
   ],
   windows: [
