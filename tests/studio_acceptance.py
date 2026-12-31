@@ -17,8 +17,11 @@ with sync_playwright() as pw:
   print(name,'passed')
  def btn(name):p.get_by_role('button',name=name,exact=True).click()
  snap('homepage')
+ assert p.locator('.uhd').count()==0
+ btn('Pause slideshow')
+ p.locator('.room-reel button').first.click()
  btn('Next view')
- assert 'bedroom.webp' in p.locator('a.uhd').get_attribute('href')
+ assert p.locator('.room-label h1').inner_text()=='Primary suite'
  p.set_viewport_size({'width':390,'height':844})
  snap('phonehome')
  p.get_by_text('Sign in',exact=True).click()
@@ -26,9 +29,11 @@ with sync_playwright() as pw:
  snap('authmobile')
  btn('Close')
  p.set_viewport_size({'width':1280,'height':820})
- p.get_by_text('Browse all 22 pieces',exact=False).click()
+ assert p.locator('.tour-stock,.pin,a[href="#collection"]').count()==0
+ p.get_by_text('Enter 3D home',exact=False).click()
+ btn('Catalogue')
  p.locator('.coll-grid button').first.wait_for()
- assert p.locator('.coll-grid button').count()==22
+ assert p.locator('.coll-grid button').count()==40
  p.wait_for_selector('canvas[data-materials=ready]')
  snap('catalogue')
  with p.expect_download() as shot:

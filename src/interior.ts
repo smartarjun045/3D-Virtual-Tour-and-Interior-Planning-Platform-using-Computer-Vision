@@ -271,7 +271,8 @@ export function studio(
     far: radius + 40,
   })
   sun.shadow.camera.updateProjectionMatrix()
-  sun.shadow.normalBias = 0.016
+  sun.shadow.radius = 3
+  sun.shadow.normalBias = 0.009
   sun.shadow.bias = -0.0002
   const controls = new OrbitControls(camera, canvas)
   controls.maxPolarAngle = Math.PI * 0.49
@@ -302,8 +303,14 @@ export function studio(
   const barriers: Barrier[] = []
   let walking = false,
     dirty = true,
-    yaw = 0,
-    pitch = -0.12
+    yaw = 0
+  const eyeHeight = 1.58
+  const walkFov = () =>
+    clamp(
+      (2 * Math.atan(Math.tan(Math.PI / 4) / camera.aspect) * 180) / Math.PI,
+      58,
+      76,
+    )
   const keys = new Set<string>()
   function invalidate() {
     dirty = true
@@ -656,6 +663,16 @@ export function studio(
         map('grain'),
         assets,
       )
+      if (
+        item.category === 'lamp' &&
+        !g.getObjectByProperty('type', 'PointLight') &&
+        model.children.filter((o) => o.userData.practical).length < 3
+      ) {
+        const lamp = new T.PointLight(0xffc789, 1, 3.8, 2)
+        lamp.position.set(item.name === 'Arched floor lamp' ? 0.5 : 0, 1.25, 0)
+        g.userData.practical = true
+        g.add(lamp)
+      }
       g.name = item.id
       model.add(g)
       const bounds = new T.Box3().setFromObject(g)
@@ -701,7 +718,7 @@ export function studio(
     walking = index >= 0 && !!plan.rooms[index]?.polygon.length
     controls.enabled = !walking
     ceiling.visible = garden.visible = walking
-    keys.clear()
+    stop()
     if (walking) {
       const poly = plan.rooms[index].polygon
       const box = new T.Box2().setFromPoints(
@@ -710,20 +727,20 @@ export function studio(
       const mid = box.getCenter(new T.Vector2())
       const size = box.getSize(new T.Vector2())
       let best = Infinity
-      camera.position.set(mid.x, 1.58, mid.y)
+      camera.position.set(mid.x, eyeHeight, mid.y)
       for (let i = 1; i < 20; i++)
         for (let j = 1; j < 20; j++) {
           const x = box.min.x + (size.x * i) / 20,
             z = box.min.y + (size.y * j) / 20
           const score = Math.hypot(i - 15, j - 17)
           if (score < best && inside(x, z, poly) && clearPath(x, z, barriers)) {
-            camera.position.set(x, 1.58, z)
+            camera.position.set(x, eyeHeight, z)
             best = score
           }
         }
       yaw = Math.atan2(camera.position.x - mid.x, camera.position.z - mid.y)
-      pitch = -0.19
-      camera.fov = camera.aspect < 1 ? 76 : 64
+      camera.rotation.set(0, yaw, 0, 'YXZ')
+      camera.fov = walkFov()
     } else {
       camera.fov = 48
       controls.target.set(center.x, 0.65, center.y)
@@ -750,6 +767,7 @@ export function studio(
     composer?.setSize(w, h)
     camera.aspect = w / h
     if (!walking) view(-1)
+    else camera.fov = walkFov()
     camera.updateProjectionMatrix()
     invalidate()
   })
@@ -760,6 +778,7 @@ export function studio(
   canvas.addEventListener(
     'pointerdown',
     (e) => {
+      if (!e.isPrimary || e.button !== 0) return
       canvas.focus({ preventScroll: true })
       canvas.setPointerCapture(e.pointerId)
       drag = { x: e.clientX, y: e.clientY, id: e.pointerId, moved: false }
@@ -769,14 +788,17 @@ export function studio(
   canvas.addEventListener(
     'pointermove',
     (e) => {
-      if (drag?.id !== e.pointerId) return
+      if (drag?.id !== e.pointerId || !e.buttons) return
       const dx = e.clientX - drag.x,
         dy = e.clientY - drag.y
       if (!drag.moved && Math.hypot(dx, dy) < 4) return
       drag = { x: e.clientX, y: e.clientY, id: e.pointerId, moved: true }
       if (walking) {
-        yaw -= dx * 0.005
-        pitch = clamp(pitch - dy * 0.005, -1.45, 1.45)
+        yaw -= clamp(
+          (dx / Math.max(360, canvas.clientWidth)) * 2.45,
+          -0.19,
+          0.19,
+        )
         invalidate()
       }
     },
@@ -785,7 +807,10 @@ export function studio(
   canvas.addEventListener(
     'pointerup',
     (e) => {
-      if (drag?.id !== e.pointerId || drag.moved) return
+      if (drag?.id !== e.pointerId) return
+      const moved = drag.moved
+      drag = undefined
+      if (moved) return
       const r = canvas.getBoundingClientRect()
       const ray = new T.Raycaster()
       ray.setFromCamera(
@@ -803,17 +828,21 @@ export function studio(
     },
     opts,
   )
-  canvas.addEventListener(
-    'wheel',
-    (e) => {
-      if (!walking) return
-      e.preventDefault()
-      camera.fov = clamp(camera.fov + e.deltaY * 0.033, 38, 86)
-      camera.updateProjectionMatrix()
-      invalidate()
-    },
-    { ...opts, passive: false },
-  )
+  for (const event of ['lostpointercapture', 'pointercancel'] as const) {
+    canvas.addEventListener(
+      event,
+      (e) => {
+        if (drag?.id === e.pointerId) drag = undefined
+      },
+      opts,
+    )
+  }
+  function stop() {
+    keys.clear()
+    drag = undefined
+  }
+  document.addEventListener('visibilitychange', stop, opts)
+  window.addEventListener('blur', stop, opts)
   function key(k: string, down: boolean) {
     if (down) keys.add(k)
     else keys.delete(k)
@@ -849,7 +878,7 @@ export function studio(
     opts,
   )
   window.addEventListener('keyup', (e) => key(e.code, false), opts)
-  window.addEventListener('blur', () => keys.clear(), opts)
+
   let settleAt = 0
   let last = 0
   renderer.setAnimationLoop((now) => {
@@ -858,16 +887,15 @@ export function studio(
     if (walking && keys.size) {
       const axis = (a: string, b: string) =>
         Number(keys.has(a)) - Number(keys.has(b))
-      yaw += axis('ArrowLeft', 'ArrowRight') * dt * 1.8
-      pitch = clamp(
-        pitch + axis('ArrowUp', 'ArrowDown') * dt * 1.4,
-        -1.45,
-        1.45,
+      yaw += axis('ArrowLeft', 'ArrowRight') * dt * 1.18
+      const v = new T.Vector3(
+        axis('KeyD', 'KeyA'),
+        0,
+        axis('KeyS', 'KeyW') + axis('ArrowDown', 'ArrowUp'),
       )
-      const v = new T.Vector3(axis('KeyD', 'KeyA'), 0, axis('KeyS', 'KeyW'))
         .normalize()
         .applyAxisAngle(new T.Vector3(0, 1, 0), yaw)
-        .multiplyScalar(dt * 2.3)
+        .multiplyScalar(dt * 1.55)
       const p = camera.position
       const ok = (x: number, z: number) =>
         extent.containsPoint(new T.Vector2(x, z)) && clearPath(x, z, barriers)
@@ -883,7 +911,10 @@ export function studio(
       return
     }
     settleAt = now + 180
-    if (walking) camera.rotation.set(pitch, yaw, 0, 'YXZ')
+    if (walking) {
+      camera.position.y = eyeHeight
+      camera.rotation.set(0, yaw, 0, 'YXZ')
+    }
     renderer.render(scene, camera)
     dirty = false
   })
@@ -893,8 +924,8 @@ export function studio(
     sun.color.set(dusk ? 0xff9450 : 0xffe6c7)
     sun.intensity = dusk ? 0.85 : 3.75
     sky.color.set(dusk ? 0x8995ca : 0xe4efff)
-    sky.intensity = dusk ? 0.29 : 0.88
-    scene.environmentIntensity = dusk ? 0.11 : 0.31
+    sky.intensity = dusk ? 0.24 : 0.69
+    scene.environmentIntensity = dusk ? 0.15 : 0.38
     renderer.toneMappingExposure = dusk ? 1.22 : 1.18
     scene.background = new T.Color(dusk ? '#475674' : '#e7e5de')
     garden.material.color

@@ -162,6 +162,14 @@ export function Collection({
             />
           </label>
           <label>
+            Accent
+            <input
+              type="color"
+              value={finish.accent || '#f2ddba'}
+              onChange={(e) => edit({ ...finish, accent: e.target.value })}
+            />
+          </label>
+          <label>
             Scale · {Math.round((finish.size || 1) * 100)}%
             <input
               type="range"

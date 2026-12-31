@@ -1,0 +1,22 @@
+# Interior studio acceptance record
+
+Status — awaiting independent review. Use a spare plan without identifying information. The walkthrough and edits in the sample stay in this browser.
+
+Record the build, reviewer, device, browser, date and result for each task. Log unexpected behaviour with reproduction steps and screenshots. Repeat on a phone and desktop.
+
+| Task | Expected result | Reviewer result |
+|---|---|---|
+| Watch the homepage for six seconds | Five views repeat in order at one-second intervals. No product grid or Open 4K control | Pending |
+| Enter a room, drag vertically and release, then move the mouse | Eye height stays fixed and the horizon stays level. Horizontal drag turns only while held | Pending |
+| Choose Enter 3D home, open Catalogue, then each room filter | 40 total, 14 living, 7 bedroom, 6 guest, 6 kitchen and 7 bathroom pieces | Pending |
+| Select a washer, rotate the preview and change the finish | Door, drum and controls remain visible. The body changes colour | Pending |
+| Add the washer to a bathroom and reload the sample | The item keeps its location and finish | Pending |
+| Place a breakfast stool, resize and rotate it | The preview and placed model agree | Pending |
+| Add an arched floor lamp and switch between day and dusk | The lamp illuminates nearby surfaces | Pending |
+| Compare the 2D plan with the 3D tour | Furniture matches its room. Doors remain usable after layout adjustment | Pending |
+| Import a known measured floor plan using a test account | Verify each wall, opening and room dimension. Record any corrections | Pending |
+| Export the bedroom and inspect the result | 3840 × 2160 JPEG without seams or editor controls | Pending |
+
+Before public launch, verify account configuration, service availability, privacy and access controls on the target host. Record any blocked checks separately. Release requires the owner's decision after reviewing unresolved defects.
+
+Reviewer / date / decision / exceptions — pending.

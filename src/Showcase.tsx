@@ -1,6 +1,5 @@
 import './residence.css'
-import { useState } from 'react'
-import { modelCard, CATALOG_ITEMS } from './catalogue'
+import { useEffect, useState } from 'react'
 
 export function Wordmark() {
   return (
@@ -28,42 +27,12 @@ const images = [
   ['night', 'Evening light'],
   ['plan', 'Whole home'],
 ]
-// Coordinates in the original 16:9 tour renders, measured from the centre.
-const pins: Record<string, number[][]> = {
-  living: [
-    [13, -16, 10],
-    [14, 19, -9],
-    [15, 3, 11],
-  ],
-  bedroom: [
-    [2, 9, 10],
-    [4, 28, 11],
-  ],
-  kitchen: [
-    [0, 1, -9],
-    [20, 2, 11],
-  ],
-  night: [
-    [2, 9, 10],
-    [4, 28, 11],
-  ],
-}
-const rooms = [
-  ['', 'All'],
-  ['living', 'Living room'],
-  ['master', 'Bedroom'],
-  ['guest', 'Guest room'],
-  ['kitchen', 'Kitchen & dining'],
-  ['bathroom', 'Bathroom'],
-]
-
 export default function Showcase({
   enter,
   login,
   join,
   upload,
   signedIn,
-  analysis,
 }: {
   enter: (product?: number) => void
   login: () => void
@@ -73,18 +42,23 @@ export default function Showcase({
   analysis: React.ReactNode
 }) {
   const [slide, setSlide] = useState(0)
-  const [key, title] = images[slide]
-  const [room, setRoom] = useState('')
-  const products = CATALOG_ITEMS.map((item, index) => ({ item, index })).filter(
-    ({ item }) => !room || item.targetRoom === room,
+  const [paused, setPaused] = useState(
+    () => window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   )
+  useEffect(() => {
+    if (paused) return
+    const timer = window.setInterval(() => {
+      if (!document.hidden) setSlide((i) => (i + 1) % images.length)
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [paused])
+  const title = images[slide][1]
   return (
     <div className="residence">
       <header className="mast">
         <Wordmark />
         <nav>
           <a href="#tour">Home tour</a>
-          <a href="#collection">Catalogue</a>
           <a href="#workflow">How it works</a>
         </nav>
         {!signedIn && <button onClick={login}>Sign in</button>}
@@ -93,45 +67,29 @@ export default function Showcase({
         </button>
       </header>
       <section id="tour" aria-label="Sample home">
-        <div className={'scene scene-' + key}>
-          <img
-            src={'/tours/' + key + '-sm.webp'}
-            srcSet={
-              '/tours/' + key + '-sm.webp 1360w, /tours/' + key + '.webp 3840w'
-            }
-            sizes="100vw"
-            alt={title + ' rendered in the 3D studio'}
-          />
-          {pins[key]?.map(([i, x, y]) => (
-            <button
-              key={i}
-              className="pin"
-              aria-label={'Customise ' + CATALOG_ITEMS[i].name}
-              style={{
-                left:
-                  'clamp(24px, 50% + ' +
-                  x +
-                  ' * max(1cqw, 1.77778cqh), 100% - 24px)',
-                top: 'calc(50% + ' + y + ' * max(.5625cqw, 1cqh))',
-              }}
-              onClick={() => enter(i)}
-            >
-              +<span>{CATALOG_ITEMS[i].name}</span>
-            </button>
+        <div className="scene">
+          {images.map(([key, label], i) => (
+            <img
+              key={key}
+              className={key === 'plan' ? 'plan-picture' : ''}
+              src={'/tours/' + key + '-sm.webp'}
+              srcSet={
+                '/tours/' +
+                key +
+                '-sm.webp 1360w, /tours/' +
+                key +
+                '.webp 3840w'
+              }
+              sizes="100vw"
+              aria-hidden={slide !== i}
+              alt={label + ' rendered in the 3D studio'}
+            />
           ))}
-          <a
-            className="uhd"
-            href={'/tours/' + key + '.webp'}
-            target="_blank"
-            rel="noreferrer"
-          >
-            Open 4K ↗︎
-          </a>
           <div className="room-label">
             <small>
               Sample residence &nbsp; / &nbsp; 0{slide + 1} of 0{images.length}
             </small>
-            <h1 aria-live="polite">{title}</h1>
+            <h1 aria-live={paused ? 'polite' : 'off'}>{title}</h1>
             <button className="tour-go" onClick={() => enter()}>
               Enter 3D home <span>→</span>
             </button>
@@ -140,6 +98,12 @@ export default function Showcase({
             </button>
           </div>
           <div className="stepper">
+            <button
+              aria-label={paused ? 'Play slideshow' : 'Pause slideshow'}
+              onClick={() => setPaused(!paused)}
+            >
+              {paused ? '▶' : 'Ⅱ'}
+            </button>
             {[-1, 1].map((step) => (
               <button
                 key={step}
@@ -165,40 +129,6 @@ export default function Showcase({
                 <small>0{i + 1}</small>
                 {label}
               </span>
-            </button>
-          ))}
-        </div>
-      </section>
-      <section id="collection" className="tour-stock">
-        <div className="tour-stock-heading">
-          <h2>Furniture catalogue</h2>
-          <button className="solid" onClick={() => enter(-1)}>
-            Browse all {CATALOG_ITEMS.length} pieces →
-          </button>
-        </div>
-        <div className="room-filter">
-          {rooms.map(([id, label]) => (
-            <button
-              key={id}
-              aria-pressed={room === id}
-              onClick={() => setRoom(id)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-        <p aria-live="polite">
-          {products.length} pieces · Estimated prices · Select a piece to
-          customise it in 3D
-        </p>
-        <div className="tour-stock-grid">
-          {products.map(({ item, index }) => (
-            <button key={item.name} onClick={() => enter(index)}>
-              <div style={modelCard(index)}>
-                <span aria-hidden="true">+</span>
-              </div>
-              <strong>{item.name}</strong>{' '}
-              <small>₹{item.price?.toLocaleString('en-IN')}</small>
             </button>
           ))}
         </div>
@@ -231,10 +161,7 @@ export default function Showcase({
           {signedIn ? 'Workspace' : 'Create your workspace'} ↗︎
         </button>
       </section>
-      <details className="analysis">
-        <summary>Project evaluation · illustrative metrics</summary>
-        {analysis}
-      </details>
+
       <footer>
         <Wordmark />
         <span>

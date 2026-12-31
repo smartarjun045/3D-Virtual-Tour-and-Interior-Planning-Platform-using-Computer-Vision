@@ -73,7 +73,18 @@
     linear-gradient(0deg, #0c0b0ad9, transparent 46%),
     linear-gradient(50deg, #100e0977, transparent 46%);
 }
-.scene-plan > img {
+.scene > img {
+  transition: opacity 0.28s ease;
+}
+.scene > img[aria-hidden='true'] {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .scene > img {
+    transition: none;
+  }
+}
+.scene > img.plan-picture {
   object-fit: contain;
   background: #eae7df;
 }

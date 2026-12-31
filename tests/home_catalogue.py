@@ -1,6 +1,6 @@
-"""Check the public catalogue against the product links in the sample home."""
+"""Check the intro and in-editor catalogue."""
 import os
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, expect
 
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM'),
@@ -8,22 +8,23 @@ with sync_playwright() as pw:
     page = browser.new_page()
     page.route('https://**/*', lambda route: route.fulfill(body=''))
     page.goto(os.getenv('BASE_URL','http://127.0.0.1:5195/'))
-    page.wait_for_selector('.tour-stock-grid button')
-    for i, count in enumerate([22,9,3,3,3,4]):
-        page.locator('.room-filter button').nth(i).click()
-        assert page.locator('.tour-stock-grid button').count() == count
+    page.set_default_timeout(240000)
     for width in [1440, 768, 390, 320]:
         page.set_viewport_size({'width':width, 'height':844})
+        assert page.locator('#collection,.pin,.tour-stock').count()==0
         for _ in range(5):
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-            for pin in page.locator('.pin:visible').all():
-                box = pin.bounding_box()
-                assert 0 <= box['x'] <= width-box['width']
             page.get_by_label('Next view').click()
-    page.get_by_label('Next view').click()
-    page.get_by_label('Customise Full Bed').click()
-    page.wait_for_selector('.piece h3')
-    assert page.locator('.piece h3').inner_text() == 'Full Bed'
-    assert page.locator('.piece select').first.input_value() != '0'
+    page.set_viewport_size({'width':1100,'height':780})
+    page.get_by_text('Enter 3D home',exact=False).click()
+    page.get_by_role('button',name='Catalogue',exact=True).click()
+    for room,count in [('',40),('living',14),('master',7),('guest',6),('kitchen',6),('bathroom',7)]:
+        page.get_by_label('Category',exact=True).select_option(value=room)
+        expect(page.locator('.coll-grid button')).to_have_count(count,timeout=90000)
+    page.locator('.coll-grid button').filter(has_text='Front-load washer').click()
+    assert page.locator('.piece h3').inner_text()=='Front-load washer'
+    page.wait_for_selector('.product-view small')
+    page.get_by_role('button',name='Add to room +').click()
+    page.wait_for_function("JSON.parse(localStorage.getItem('home3d:v1:guided-sample')).items.at(-1).name==='Front-load washer'")
     browser.close()
-    print('Catalogue filters, five views and bedroom placement passed')
+    print('Intro, filters, washer preview and placement passed')

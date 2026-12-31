@@ -1,3 +1,4 @@
+import { additions } from './additions'
 export interface CatalogItemDef {
   name: string
   category:
@@ -252,13 +253,14 @@ export const CATALOG_ITEMS: CatalogItemDef[] = [
     style: 'Modern',
     price: 21000,
   },
+  ...additions,
 ]
 
 export function modelCard(index: number) {
   return {
     backgroundImage: 'url(/tours/catalogue.webp)',
-    backgroundSize: '400% 600%',
+    backgroundSize: '400% 1000%',
     backgroundPosition:
-      ((index % 4) * 100) / 3 + '% ' + Math.floor(index / 4) * 20 + '%',
+      ((index % 4) * 100) / 3 + '% ' + (Math.floor(index / 4) * 100) / 9 + '%',
   }
 }

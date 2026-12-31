@@ -4,7 +4,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { furnish, type Finish, type FurnitureItemData } from './furnish'
 import { loadHomeAssets } from './homeMaterials'
-import type { CatalogItemDef } from './BlueprintEditor'
+import { CATALOG_ITEMS, modelCard, type CatalogItemDef } from './catalogue'
 
 export function showroom(canvas: HTMLCanvasElement, ready: () => void) {
   const renderer = new T.WebGLRenderer({
@@ -15,7 +15,10 @@ export function showroom(canvas: HTMLCanvasElement, ready: () => void) {
   })
   renderer.setSize(600, 420, false)
   renderer.toneMapping = T.ACESFilmicToneMapping
-  renderer.toneMappingExposure = 1.16
+  renderer.toneMappingExposure = 1.06
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = T.PCFShadowMap
+  renderer.shadowMap.autoUpdate = false
   const scene = new T.Scene()
   const env = new RoomEnvironment()
   const generator = new T.PMREMGenerator(renderer)
@@ -26,6 +29,28 @@ export function showroom(canvas: HTMLCanvasElement, ready: () => void) {
   env.dispose()
   const sun = new T.DirectionalLight(0xfff3e0, 2.3)
   sun.position.set(4, 6, 4)
+  sun.castShadow = true
+  sun.shadow.mapSize.set(1024, 1024)
+  Object.assign(sun.shadow.camera, {
+    left: -2.6,
+    right: 2.6,
+    top: 2.6,
+    bottom: -2.6,
+    near: 0.5,
+    far: 16,
+  })
+  sun.shadow.camera.updateProjectionMatrix()
+  sun.shadow.normalBias = 0.006
+  sun.shadow.radius = 4
+  const ground = new T.Mesh(
+    new T.PlaneGeometry(12, 12),
+    new T.ShadowMaterial({ opacity: 0.24, depthWrite: false }),
+  )
+  ground.rotation.x = -Math.PI / 2
+  ground.receiveShadow = true
+  const rim = new T.DirectionalLight(0xd5e7ff, 1.08)
+  rim.position.set(-3, 4, -4)
+  scene.add(rim, ground)
   scene.add(sun, new T.HemisphereLight(0xf5f7ff, 0xb3a891, 1))
   const camera = new T.PerspectiveCamera(34, 600 / 420, 0.005, 100)
   const orbit = new OrbitControls(camera, canvas)
@@ -61,11 +86,16 @@ export function showroom(canvas: HTMLCanvasElement, ready: () => void) {
       assets,
     )
     current.traverse((m) => {
-      if (m instanceof T.Mesh && m.material instanceof T.MeshStandardMaterial)
+      if (m instanceof T.Mesh && m.material instanceof T.MeshStandardMaterial) {
         assets.apply(m.material)
+        m.castShadow = !m.material.transparent
+        m.receiveShadow = true
+      }
     })
     scene.add(current)
     const box = new T.Box3().setFromObject(current)
+    ground.position.y = box.min.y - 0.001
+    renderer.shadowMap.needsUpdate = true
     const center = box.getCenter(new T.Vector3())
     const size = box.getSize(new T.Vector3())
     const rug = item.category === 'rug'
@@ -97,6 +127,9 @@ export function showroom(canvas: HTMLCanvasElement, ready: () => void) {
       assets.dispose()
       lightmap.dispose()
       orbit.dispose()
+      ground.geometry.dispose()
+      ground.material.dispose()
+      sun.shadow.dispose()
       renderer.dispose()
     },
   }
@@ -111,16 +144,44 @@ export default function ProductView({
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const engine = useRef<ReturnType<typeof showroom> | null>(null)
+  const [fallback, setFallback] = useState(false)
   const [ready, setReady] = useState(false)
   const [size, setSize] = useState('')
   useEffect(() => {
-    const instance = showroom(canvas.current!, () => setReady(true))
+    let instance: ReturnType<typeof showroom>
+    try {
+      instance = showroom(canvas.current!, () => setReady(true))
+    } catch {
+      setFallback(true)
+      return
+    }
     engine.current = instance
     return () => instance.dispose()
   }, [])
   useEffect(() => {
     if (ready && engine.current) setSize(engine.current.show(item, finish))
   }, [ready, item, finish])
+  if (fallback)
+    return (
+      <>
+        <div
+          role="img"
+          aria-label={item.name}
+          style={{
+            ...modelCard(
+              Math.max(
+                0,
+                CATALOG_ITEMS.findIndex((x) => x.name === item.name),
+              ),
+            ),
+            aspectRatio: '10 / 7',
+          }}
+        />
+        <small>
+          Static preview. Enable WebGL 2 to rotate and see finishes.
+        </small>
+      </>
+    )
   return (
     <div className="product-view">
       <canvas ref={canvas} aria-label={'Rotate ' + item.name} />

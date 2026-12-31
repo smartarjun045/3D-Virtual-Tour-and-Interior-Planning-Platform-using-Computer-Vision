@@ -181,7 +181,7 @@ export default function ThreeFloorplannerViewer({
       <canvas
         ref={canvas}
         tabIndex={0}
-        aria-label="3D home. Drag to look around. Select a room to walk."
+        aria-label="3D home. Drag sideways to turn at eye level. Select a room to walk."
       />
       <div className="home3d-bar">
         <select
@@ -375,6 +375,7 @@ export default function ThreeFloorplannerViewer({
                 e.currentTarget.setPointerCapture(e.pointerId)
                 engine.current?.key(k, true)
               }}
+              onPointerCancel={() => engine.current?.key(k, false)}
               onLostPointerCapture={() => engine.current?.key(k, false)}
               onPointerUp={() => engine.current?.key(k, false)}
             >
@@ -387,7 +388,7 @@ export default function ThreeFloorplannerViewer({
         <span className="home3d-tip">
           {room < 0
             ? 'Drag to orbit · Scroll or pinch to zoom · Select a room to walk'
-            : 'WASD or arrows on screen to move · Drag to look · Tap to edit'}
+            : 'WASD to walk · Drag sideways to turn · Tap to edit'}
         </span>
       )}
     </div>
