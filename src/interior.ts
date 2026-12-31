@@ -309,7 +309,8 @@ export function studio(
   const barriers: Barrier[] = []
   let walking = false,
     dirty = true,
-    yaw = 0
+    yaw = 0,
+    pitch = 0
   const eyeHeight = 1.58
   const walkFov = () =>
     clamp(
@@ -818,7 +819,8 @@ export function studio(
       const spot = roomSpot(index)
       camera.position.set(spot.x, eyeHeight, spot.z)
       yaw = spot.yaw
-      camera.rotation.set(0, yaw, 0, 'YXZ')
+      pitch = 0
+      camera.rotation.set(pitch, yaw, 0, 'YXZ')
       camera.fov = walkFov()
     } else {
       camera.fov = 48
@@ -878,6 +880,15 @@ export function studio(
           (dx / Math.max(360, canvas.clientWidth)) * 2.45,
           -0.19,
           0.19,
+        )
+        pitch = clamp(
+          pitch - clamp(
+            (dy / Math.max(240, canvas.clientHeight)) * 2.45,
+            -0.19,
+            0.19,
+          ),
+          -0.78,
+          0.78,
         )
         invalidate()
       }
@@ -1014,7 +1025,7 @@ export function studio(
     settleAt = now + 180
     if (walking) {
       camera.position.y = eyeHeight
-      camera.rotation.set(0, yaw, 0, 'YXZ')
+      camera.rotation.set(pitch, yaw, 0, 'YXZ')
     }
     renderer.render(scene, camera)
     dirty = false
