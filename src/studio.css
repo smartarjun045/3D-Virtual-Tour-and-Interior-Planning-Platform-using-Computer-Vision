@@ -1092,3 +1092,98 @@ body,
     font-size: 11px;
   }
 }
+
+button {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition:
+    color 160ms ease,
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease,
+    transform 160ms ease,
+    filter 160ms ease;
+}
+button:not(:disabled):active {
+  transform: translateY(1px) scale(0.985);
+}
+button:disabled {
+  cursor: not-allowed;
+}
+button:focus-visible {
+  outline-color: #e57a54;
+  outline-offset: 3px;
+}
+
+.app-shell .button,
+.demo-space .button,
+.collection button.place,
+.show-head .forest,
+.home3d button.capture4k {
+  border: 1px solid #e99a7c;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #e36c45, #bd4829);
+  color: #fffaf6;
+  box-shadow: 0 8px 18px #9f45272b, inset 0 1px #ffffff40;
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease,
+    background 180ms ease,
+    border-color 180ms ease;
+}
+.app-shell .button:hover:not(:disabled),
+.demo-space .button:hover:not(:disabled),
+.collection button.place:hover:not(:disabled),
+.show-head .forest:hover:not(:disabled),
+.home3d button.capture4k:hover:not(:disabled) {
+  transform: translateY(-2px);
+  border-color: #f2ad91;
+  background: linear-gradient(135deg, #f17d55, #ce5130);
+  box-shadow: 0 12px 24px #9f45273d, inset 0 1px #ffffff58;
+}
+.app-shell .button:active:not(:disabled),
+.demo-space .button:active:not(:disabled),
+.collection button.place:active:not(:disabled),
+.show-head .forest:active:not(:disabled),
+.home3d button.capture4k:active:not(:disabled) {
+  transform: translateY(0) scale(0.985);
+}
+.app-shell .outline-button {
+  border-color: #d9ded6;
+  border-radius: 11px;
+  background: linear-gradient(180deg, #fff, #f9f8f3);
+  color: #34443b;
+  box-shadow: 0 2px 7px #26352a0c;
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease,
+    background 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease;
+}
+.app-shell .outline-button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: #df896c;
+  background: #fff6f0;
+  color: #9f4328;
+  box-shadow: 0 7px 16px #8f432018;
+}
+.app-shell .text-button:hover:not(:disabled) {
+  color: #c45130;
+}
+@media (prefers-reduced-motion: reduce) {
+  button {
+    transition: none;
+  }
+  button:not(:disabled):active {
+    transform: none;
+  }
+  .app-shell .button:hover:not(:disabled),
+  .demo-space .button:hover:not(:disabled),
+  .collection button.place:hover:not(:disabled),
+  .show-head .forest:hover:not(:disabled),
+  .home3d button.capture4k:hover:not(:disabled),
+  .app-shell .outline-button:hover:not(:disabled) {
+    transform: none;
+  }
+}

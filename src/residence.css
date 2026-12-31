@@ -8,10 +8,10 @@
     14px/1.4 Arial,
     sans-serif;
 }
-.residence > #workflow {
+.residence > #tour {
   order: 1;
 }
-.residence > #tour {
+.residence > #workflow {
   order: 2;
 }
 .residence > .residence-footer {
@@ -34,19 +34,60 @@
   padding: 0;
   font-weight: 600;
 }
+.residence button {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.residence button:focus-visible {
+  outline: 3px solid #f3a17d;
+  outline-offset: 3px;
+}
 .residence :is(h1, h2, h3, p) {
   margin: 0;
 }
 .residence .solid,
 .residence .tour-go {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
   padding: 14px 21px;
-  background: #191b1d;
-  color: white;
-  border-radius: 4px;
+  border: 1px solid #f4a17e;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ed754e, #c44a28);
+  color: #fffaf6;
+  box-shadow: 0 9px 22px #a843252e, inset 0 1px #ffffff52;
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease,
+    background 180ms ease,
+    border-color 180ms ease;
 }
 .residence .solid:hover,
 .residence .tour-go:hover {
-  background: #a23b10;
+  transform: translateY(-2px);
+  border-color: #ffc3a7;
+  background: linear-gradient(135deg, #fa8960, #d95531);
+  box-shadow: 0 13px 28px #a8432540, inset 0 1px #ffffff66;
+}
+.residence .solid:active,
+.residence .tour-go:active,
+.residence .guide-cta:active {
+  transform: translateY(0) scale(0.98);
+}
+.residence .mast > button:not(.solid) {
+  padding: 10px 15px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  transition:
+    color 160ms ease,
+    background 160ms ease,
+    border-color 160ms ease;
+}
+.residence .mast > button:not(.solid):hover {
+  border-color: #efd4c7;
+  background: #fff4ed;
+  color: #9e4023;
 }
 .mast,
 .mast nav,
@@ -167,13 +208,35 @@
   margin: 6px 0 22px;
 }
 .residence .tour-go {
-  background: #d6440b;
+  padding-inline: 20px;
 }
 .tour-go span {
-  margin-left: 16px;
+  margin-left: 3px;
+  transition: transform 180ms ease;
+}
+.tour-go:hover span,
+.guide-cta:hover span {
+  transform: translateX(3px);
 }
 .room-label .import-plan {
   margin-left: 24px;
+  padding: 12px 17px;
+  border: 1px solid #ffffffa6;
+  border-radius: 999px;
+  background: #14161570;
+  color: #fff;
+  backdrop-filter: blur(8px);
+  transition:
+    transform 160ms ease,
+    color 160ms ease,
+    background 160ms ease,
+    border-color 160ms ease;
+}
+.room-label .import-plan:hover {
+  transform: translateY(-1px);
+  border-color: #fff;
+  background: #fff;
+  color: #232722;
 }
 .stepper {
   bottom: 6%;
@@ -185,11 +248,22 @@
   width: 48px;
   height: 48px;
   border-radius: 50%;
+  background: #1519158c;
   font-size: 22px;
+  box-shadow: 0 5px 16px #0005, inset 0 1px #ffffff30;
+  backdrop-filter: blur(8px);
+  transition:
+    transform 160ms ease,
+    background 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease;
 }
 .stepper button:hover {
-  background: white;
-  color: black;
+  transform: translateY(-2px);
+  border-color: #f3a17d;
+  background: #d95f3a;
+  color: #fff;
+  box-shadow: 0 8px 20px #0006;
 }
 .room-reel {
   display: grid;
@@ -208,6 +282,13 @@
 .room-reel button[aria-pressed='true'],
 .room-reel button:hover {
   border-color: #d6440b;
+  background: #fff7f2;
+}
+.room-reel button {
+  transition:
+    background 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
 }
 .room-reel img {
   width: 40%;
@@ -591,22 +672,32 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 25px;
-  padding: 14px 18px;
-  border: 1px solid #e58b67;
-  border-radius: 5px;
-  background: #d95f3a;
-  color: #fff8f1;
+  gap: 20px;
+  padding: 15px 20px;
+  border: 1px solid #f4a17e;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ed754e, #c44a28);
+  color: #fffaf6;
   font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
   white-space: nowrap;
-  transition: background 160ms ease, transform 160ms ease;
+  box-shadow: 0 10px 24px #a8432538, inset 0 1px #ffffff52;
+  transition:
+    transform 180ms ease,
+    box-shadow 180ms ease,
+    background 180ms ease,
+    border-color 180ms ease;
 }
 .residence .guide-cta:hover {
   transform: translateY(-2px);
-  background: #eb744d;
+  border-color: #ffc3a7;
+  background: linear-gradient(135deg, #fa8960, #d95531);
+  box-shadow: 0 14px 30px #a8432548, inset 0 1px #ffffff66;
 }
 .guide-cta span {
   font-size: 16px;
+  transition: transform 180ms ease;
 }
 .residence footer.residence-footer {
   min-height: 104px;
@@ -835,5 +926,25 @@
 @container (aspect-ratio < 1/1) {
   :is(.scene-night, .scene-bedroom) .pin:last-of-type {
     display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .residence .solid,
+  .residence .tour-go,
+  .residence .mast > button:not(.solid),
+  .room-label .import-plan,
+  .stepper button,
+  .room-reel button,
+  .residence .guide-cta,
+  .tour-go span,
+  .guide-cta span {
+    transition: none;
+  }
+  .residence .solid:hover,
+  .residence .tour-go:hover,
+  .residence .guide-cta:hover,
+  .room-label .import-plan:hover,
+  .stepper button:hover {
+    transform: none;
   }
 }
