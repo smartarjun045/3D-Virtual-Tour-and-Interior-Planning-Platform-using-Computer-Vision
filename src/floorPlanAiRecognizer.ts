@@ -1,4 +1,5 @@
 import type { ThreeDFloorplannerBlueprint } from './geminiService'
+import { API_BASE_URL, apiUrl } from './api'
 
 export interface DetectedRoom {
   name: string
@@ -75,6 +76,7 @@ const estimateArea = (points: Array<[number, number]>) => {
 /** Convert image-space pixels into a centered, meter-sized Three.js plan. */
 const normalizeForScene = (
   blueprint: ThreeDFloorplannerBlueprint,
+  longestDimension?: number,
 ): ThreeDFloorplannerBlueprint => {
   const points = [
     ...blueprint.walls.flatMap((wall) => [wall.start, wall.end]),
@@ -88,7 +90,7 @@ const normalizeForScene = (
     minY = Math.min(...ys),
     maxY = Math.max(...ys)
   const span = Math.max(maxX - minX, maxY - minY, 1),
-    scale = 20 / span
+    scale = (longestDimension || 20) / span
   const convert = ([x, y]: [number, number]): [number, number] => [
     (x - (minX + maxX) / 2) * scale,
     (y - (minY + maxY) / 2) * scale,
@@ -117,65 +119,112 @@ const normalizeForScene = (
   }
 }
 
-// Local plans use metres. Image recognition returns plan coordinates for normalization.
-function validate(plan: ThreeDFloorplannerBlueprint) {
-  const point = (p: unknown) =>
-    Array.isArray(p) && p.length === 2 && p.every(Number.isFinite)
-  const dimension = (n?: number) => n == null || (Number.isFinite(n) && n > 0)
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null
+
+const isPoint = (value: unknown): value is [number, number] =>
+  Array.isArray(value) &&
+  value.length === 2 &&
+  value.every((coordinate) => typeof coordinate === 'number' && Number.isFinite(coordinate))
+
+function validate(value: unknown): ThreeDFloorplannerBlueprint {
+  const isWall = (wall: unknown): wall is ThreeDFloorplannerBlueprint['walls'][number] =>
+    isRecord(wall) &&
+    isPoint(wall.start) &&
+    isPoint(wall.end) &&
+    (wall.thickness === undefined ||
+      (typeof wall.thickness === 'number' &&
+        Number.isFinite(wall.thickness) &&
+        wall.thickness > 0))
+  const isRoom = (room: unknown): room is ThreeDFloorplannerBlueprint['rooms'][number] =>
+    isRecord(room) &&
+    typeof room.name === 'string' &&
+    Array.isArray(room.polygon) &&
+    room.polygon.length >= 3 &&
+    room.polygon.every(isPoint)
+  const isOpening = (opening: unknown): opening is ThreeDFloorplannerBlueprint['doors'][number] =>
+    isRecord(opening) &&
+    isPoint(opening.position) &&
+    (opening.width === undefined ||
+      (typeof opening.width === 'number' &&
+        Number.isFinite(opening.width) &&
+        opening.width > 0))
+
   if (
-    !Array.isArray(plan?.walls) ||
-    !plan.walls.length ||
-    !Array.isArray(plan.rooms) ||
-    !plan.rooms.length ||
-    !plan.walls.every(
-      (w) => point(w?.start) && point(w?.end) && dimension(w.thickness),
-    ) ||
-    !plan.rooms.every(
-      (r) =>
-        typeof r?.name === 'string' &&
-        (!r.type || typeof r.type === 'string') &&
-        Array.isArray(r.polygon) &&
-        r.polygon.length >= 3 &&
-        r.polygon.every(point),
-    ) ||
-    ![plan.windows ?? [], plan.doors ?? []].every(
-      (arr) =>
-        Array.isArray(arr) &&
-        arr.every((o) => point(o?.position) && dimension(o.width)),
-    )
+    !isRecord(value) ||
+    !Array.isArray(value.walls) ||
+    value.walls.length === 0 ||
+    !value.walls.every(isWall) ||
+    !Array.isArray(value.rooms) ||
+    value.rooms.length === 0 ||
+    !value.rooms.every(isRoom) ||
+    (value.doors !== undefined &&
+      (!Array.isArray(value.doors) || !value.doors.every(isOpening))) ||
+    (value.windows !== undefined &&
+      (!Array.isArray(value.windows) || !value.windows.every(isOpening)))
   ) {
     throw new Error(
       'A complete floor plan needs walls and named room polygons with numeric coordinate pairs. Check your plan and retry.',
     )
   }
-  return { ...plan, doors: plan.doors ?? [], windows: plan.windows ?? [] }
+  return {
+    plotDimensions:
+      typeof value.plotDimensions === 'string' ? value.plotDimensions : undefined,
+    totalAreaSqFt:
+      typeof value.totalAreaSqFt === 'number' ? value.totalAreaSqFt : undefined,
+    scale: typeof value.scale === 'number' ? value.scale : undefined,
+    walls: value.walls,
+    rooms: value.rooms,
+    doors: value.doors ?? [],
+    windows: value.windows ?? [],
+    ai_provider: typeof value.ai_provider === 'string' ? value.ai_provider : undefined,
+    ai_model: typeof value.ai_model === 'string' ? value.ai_model : undefined,
+  }
 }
 
+/** Use a real local plan or recognition response; never invent a fallback layout. */
 export async function recognizeFloorPlanWithAi(
   file: File,
-  provider: 'auto' | 'gemini' | 'openai' = 'auto',
+  provider: 'auto' | 'gemini' | 'openai' | 'local' = 'auto',
+  longestDimension?: number,
 ): Promise<AiRecognitionResult> {
+  if (
+    longestDimension !== undefined &&
+    (!Number.isFinite(longestDimension) ||
+      longestDimension <= 0 ||
+      longestDimension > 1000)
+  ) {
+    throw new Error('Enter a longest plan dimension between 0 and 1000 metres.')
+  }
+
   const local = /\.json$/i.test(file.name)
   let responseBlueprint: ThreeDFloorplannerBlueprint
   if (local) {
     responseBlueprint = validate(JSON.parse(await file.text()))
   } else {
+    if (import.meta.env.MODE === 'github-pages' && !API_BASE_URL) {
+      throw new Error(
+        'Cloud recognition is not configured for this deployed site. Deploy the API and set the VITE_API_BASE_URL GitHub Actions variable.',
+      )
+    }
     const formData = new FormData()
     formData.append('file', file)
     formData.append('provider', provider)
-    const response = await fetch('/api/floorplan/analyze', {
+    const response = await fetch(apiUrl('/api/floorplan/analyze'), {
       method: 'POST',
       body: formData,
     })
-    const payload = await response.json().catch(() => null)
-    if (!response.ok || !payload)
-      throw new Error(
-        typeof payload?.detail === 'string'
+    const payload: unknown = await response.json().catch(() => null)
+    if (!response.ok) {
+      const detail =
+        isRecord(payload) && typeof payload.detail === 'string'
           ? payload.detail
-          : 'Plan recognition unavailable. Start the recognition service or import a floor plan JSON in metres.',
-      )
+          : 'Floor-plan recognition failed. Please retry.'
+      throw new Error(detail)
+    }
     responseBlueprint = validate(payload)
   }
+
   const providerName = local
     ? 'Local JSON'
     : responseBlueprint.ai_provider || 'Recognition service'
@@ -184,13 +233,20 @@ export async function recognizeFloorPlanWithAi(
     : responseBlueprint.ai_model || 'Floor plan'
   const blueprint = local
     ? responseBlueprint
-    : normalizeForScene(responseBlueprint)
+    : normalizeForScene(responseBlueprint, longestDimension)
+  const calibrated = local || longestDimension !== undefined
   const rooms = blueprint.rooms.map((room, index) => ({
     name: room.name || `Room ${index + 1}`,
-    dimensions: 'Detected from floor plan',
-    areaSqFt: Math.round(
-      room.areaSqFt || estimateArea(room.polygon) * 10.7639 || 0,
-    ),
+    dimensions: local
+      ? 'Metric plan'
+      : calibrated
+        ? 'User-calibrated scale'
+        : 'Uncalibrated preview',
+    areaSqFt: calibrated
+      ? Math.round(
+          room.areaSqFt || estimateArea(room.polygon) * 10.7639 || 0,
+        )
+      : 0,
     confidence: 0,
     type: (room.type as DetectedRoom['type']) || roomType(room.name || ''),
   }))
@@ -223,17 +279,20 @@ export async function recognizeFloorPlanWithAi(
   return {
     planId: `plan-ai-${Date.now()}`,
     title: displayTitle || 'Imported Floor Plan',
-    plotDimensions:
-      responseBlueprint.plotDimensions ||
-      `${width.toFixed(1)} × ${height.toFixed(1)} m`,
-    totalAreaSqFt:
-      responseBlueprint.totalAreaSqFt ||
-      rooms.reduce((total, room) => total + room.areaSqFt, 0),
+    plotDimensions: local
+      ? responseBlueprint.plotDimensions || `${width.toFixed(1)} × ${height.toFixed(1)} m`
+      : longestDimension
+        ? `Longest extent: ${longestDimension} m (user supplied)`
+        : 'Scale unverified - preview only',
+    totalAreaSqFt: calibrated
+      ? responseBlueprint.totalAreaSqFt ||
+        rooms.reduce((total, room) => total + room.areaSqFt, 0)
+      : 0,
     aspectRatio: height ? Number((width / height).toFixed(2)) : 1,
     confidence: 0,
     aiProvider: providerName,
     aiModel: modelName,
-    datasetBenchmark: '3D CAD Vector Model',
+    datasetBenchmark: 'Not yet evaluated',
     rooms,
     openings,
     fixtures: [],

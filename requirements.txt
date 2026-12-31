@@ -1,0 +1,9 @@
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
+python-multipart>=0.0.18
+python-dotenv>=1,<2
+Pillow>=10
+openai>=1.60
+google-genai>=1
+pymupdf>=1.24,<2
+httpx>=0.27

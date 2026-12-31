@@ -44,7 +44,7 @@ Run `node interior.test.mjs` for import, opening, movement and furniture checks.
 
 The GitHub Actions workflow builds and deploys the production site to the repository's Pages URL on every push to `main`. In **Settings → Pages**, set the build and deployment source to **GitHub Actions**. The local development server continues to use `/`; the Pages build includes the repository subpath in its scripts and public asset URLs.
 
-GitHub Pages hosts only the frontend. Floor-plan recognition and model-metrics API requests require a separately deployed backend; configure a reachable API service before using those features on the deployed site.
+GitHub Pages hosts only the frontend. Deploy the FastAPI backend using the included [Render Blueprint](render.yaml); provide `GEMINI_API_KEY` or `OPENAI_API_KEY` when prompted. After Render creates the service, add its origin (for example, `https://smartestate-floorplan-api.onrender.com`) as the GitHub Actions repository variable `VITE_API_BASE_URL`, then rerun the Pages workflow. The frontend keeps using the Vite `/api` proxy locally. Until the backend is deployed and configured, JSON metric-plan imports work on Pages, but AI recognition of image/PDF uploads does not.
 
 Google sign-in requires a Google OAuth **Web application** client ID. Add `https://smartarjun045.github.io` and `http://localhost:3000` as authorized JavaScript origins in Google Cloud Console. Set `VITE_GOOGLE_CLIENT_ID` in the local `.env` and as a GitHub Actions repository variable with the same name, then rebuild/redeploy. This client ID is public browser configuration; never put a client secret in frontend variables.
 
