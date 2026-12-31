@@ -1,3 +1,5 @@
+import {privateLayout,remember,flush} from './workspace'
+import type {Layout} from './types'
 import { Collection, schemes, finishFor, type Scheme } from './Collection'
 import type { Finish } from './furnish'
 import type { Palette } from './interior'
@@ -421,6 +423,8 @@ interface BlueprintEditorProps {
   startProduct?: number
   startWalk?: boolean
   initialPalette?: Palette
+  initialLayout?:Layout|null
+  reviewOnly?:boolean
   propertyId?: string
   room?: string
   plan?: string
@@ -433,7 +437,7 @@ export default function BlueprintEditor({
   startProduct,
   startWalk,
   initialPalette,
-  propertyId,
+  propertyId,initialLayout,reviewOnly=false,
   room = 'entire',
   plan,
   rawBlueprint,
@@ -473,15 +477,9 @@ export default function BlueprintEditor({
     return DEFAULT_HOME1
   }, [plan, rawBlueprint])
 
-  const storageKey =
-    'home3d:v1:' + (propertyId || JSON.stringify(parsedBlueprint))
-  const saved = useMemo(() => {
-    try {
-      const value = JSON.parse(localStorage.getItem(storageKey) || 'null')
-      if (Array.isArray(value?.items) && value.palette)
-        return value as { items: FurnitureItemData[]; palette: Palette }
-    } catch {}
-  }, [storageKey])
+  const storageKey=propertyId || 'unsaved-import'
+  const [saved]=useState(()=> (!reviewOnly && privateLayout(storageKey)) ||
+    (initialLayout && Array.isArray(initialLayout.items) ? initialLayout : undefined))
   const [palette, setPalette] = useState<Palette>(
     saved?.palette || initialPalette || {},
   )
@@ -556,18 +554,14 @@ export default function BlueprintEditor({
       return list
     },
   )
-  useEffect(() => {
-    try {
-      localStorage.setItem(
-        storageKey,
-        JSON.stringify({ items: furnitureList, palette }),
-      )
-    } catch {
-      setToastMessage(
-        'Local storage unavailable. Changes only last until you leave this view.',
-      )
-    }
-  }, [storageKey, furnitureList, palette])
+  const initial = useRef({items:furnitureList,palette})
+  useEffect(()=>{
+    if(reviewOnly)return
+    const changed = initial.current.items!==furnitureList || initial.current.palette!==palette
+    remember(storageKey,{items:furnitureList,palette},changed)
+    initial.current={items:furnitureList,palette}
+  },[storageKey,furnitureList,palette,reviewOnly])
+  useEffect(()=>()=>{if(!reviewOnly)void flush(storageKey)},[storageKey,reviewOnly])
   const planBounds = useMemo(() => {
     const points = parsedBlueprint.walls
       .flatMap((w) => [w.start, w.end])
@@ -745,6 +739,7 @@ export default function BlueprintEditor({
   }
   const view = (
     <ThreeFloorplannerViewer
+      readOnly={reviewOnly}
       walk={room === 'walk' || startWalk}
       focus={focus}
       blueprint={parsedBlueprint}

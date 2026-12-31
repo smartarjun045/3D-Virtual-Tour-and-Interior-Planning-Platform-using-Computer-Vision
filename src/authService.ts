@@ -1,5 +1,5 @@
 import type { Role, User } from './types'
-import { saveRegisteredUser } from './data'
+import { request, type Session } from './workspace'
 import { API_BASE_URL, apiUrl } from './api'
 
 export const GOOGLE_CLIENT_ID =
@@ -48,7 +48,7 @@ export function parseJwtPayload(token: string): any {
 /**
  * Trigger Real-Time Google OAuth flow
  */
-export async function triggerGoogleOAuth(selectedRole: Role = 'buyer'): Promise<User> {
+export async function triggerGoogleOAuth(selectedRole: Role = 'buyer'): Promise<Session> {
   return new Promise((resolve, reject) => {
     if (!GOOGLE_CLIENT_ID) {
       reject(new Error('Google sign-in is not configured. Set VITE_GOOGLE_CLIENT_ID and rebuild the app.'))
@@ -69,27 +69,7 @@ export async function triggerGoogleOAuth(selectedRole: Role = 'buyer'): Promise<
             return
           }
           try {
-            const response = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-              headers: { Authorization: `Bearer ${tokenResponse.access_token}` }
-            })
-            if (!response.ok) throw new Error(`Google profile request failed (${response.status}).`)
-            const info = await response.json()
-            if (typeof info.sub !== 'string' || typeof info.email !== 'string') {
-              throw new Error('Google did not return a valid account profile.')
-            }
-            const name = info.name || info.given_name || 'Google User'
-            const initials = name.split(' ').map((w: string) => w[0]?.toUpperCase() || '').join('').slice(0, 2) || 'GU'
-            const user: User = {
-              id: `goog-${info.sub}`,
-              name,
-              email: info.email,
-              role: selectedRole,
-              initials,
-              avatar: info.picture,
-              provider: 'google'
-            }
-            saveRegisteredUser(user)
-            resolve(user)
+            resolve(await request<Session>('/google',{access_token:tokenResponse.access_token, role:selectedRole},''))
           } catch (error) {
             reject(new Error(`Failed to retrieve Google profile: ${error instanceof Error ? error.message : 'Unknown error'}`))
           }
@@ -102,7 +82,7 @@ export async function triggerGoogleOAuth(selectedRole: Role = 'buyer'): Promise<
   })
 }
 
-export async function triggerGitHubOAuth(selectedRole: Role = 'buyer'): Promise<User> {
+export async function triggerGitHubOAuth(selectedRole: Role = 'buyer'): Promise<Session> {
   if (selectedRole === 'admin') {
     throw new Error('Administrator access must be assigned by the platform owner.')
   }
@@ -168,31 +148,16 @@ export async function triggerGitHubOAuth(selectedRole: Role = 'buyer'): Promise<
         typeof profile.id !== 'string' ||
         typeof profile.name !== 'string' ||
         typeof profile.email !== 'string' ||
-        profile.role !== selectedRole ||
+        typeof message.token !== 'string' ||
+        !['admin','owner','buyer','builder'].includes(String(profile.role)) ||
         profile.provider !== 'github'
       ) {
         fail('GitHub returned an invalid account profile. Please retry.')
         return
       }
 
-      const initials =
-        profile.name
-          .split(/\s+/)
-          .map((word) => word[0]?.toUpperCase() || '')
-          .join('')
-          .slice(0, 2) || 'GH'
-      const user: User = {
-        id: profile.id,
-        name: profile.name,
-        email: profile.email,
-        role: selectedRole,
-        initials,
-        avatar: typeof profile.avatar === 'string' ? profile.avatar : undefined,
-        provider: 'github',
-      }
       cleanup()
-      saveRegisteredUser(user)
-      resolve(user)
+      resolve({user:profile as unknown as User,token:message.token})
     }
 
     window.addEventListener('message', handleMessage)

@@ -1,0 +1,106 @@
+import os, sys, tempfile
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from playwright.sync_api import sync_playwright
+from fastapi.testclient import TestClient
+from main import app
+from workspace_api import social_session
+
+with (
+    tempfile.TemporaryDirectory() as temp,
+    TestClient(app) as client,
+    sync_playwright() as pw,
+):
+    os.environ["DATABASE_URL"] = "sqlite:///" + temp + "/ui.db"
+    os.environ["ADMIN_GITHUB_ID"] = "999999"
+    b = pw.chromium.launch(
+        executable_path=os.getenv("CHROMIUM"), args=["--disable-webgl"]
+    )
+
+    def route(r):
+        path = r.request.url.split("https://workspace.test/")[-1]
+        if path.startswith("api/"):
+            res = client.request(
+                r.request.method,
+                "/" + path,
+                content=r.request.post_data,
+                headers={
+                    "Authorization": r.request.headers.get("authorization", ""),
+                    "Content-Type": "application/json",
+                },
+            )
+            print(r.request.method, path, res.status_code)
+            if res.status_code >= 400:
+                print(res.text[:140])
+            r.fulfill(
+                status=res.status_code,
+                body=res.content,
+                content_type="application/json",
+            )
+        elif path.startswith("https://"):
+            r.fulfill(body="")
+        else:
+            r.fulfill(path="dist/" + (path or "index.html"))
+
+    def tab():
+        p = b.new_page(viewport={"width": 1400, "height": 860})
+        p.set_default_timeout(12000)
+        p.route("**/*", route)
+        p.on("pageerror", lambda e: print(str(e)[:150]))
+        p.goto("https://workspace.test/")
+        return p
+
+    def click(p, name):
+        p.get_by_role("button", name=name, exact=False).first.click()
+
+    def register(p, role):
+        p.locator(".mast .solid").click()
+        p.locator("form input[type=text]").fill("Private Tester")
+        p.locator("form input[type=email]").fill(role + "@example.test")
+        p.locator("form input[type=password]").fill("TestPass1000")
+        click(p, role)
+        click(p, "Create Account")
+        p.locator(".dashboard").wait_for()
+
+    owner = tab()
+    register(owner, "Builder")
+    click(owner, "Add a property")
+    owner.get_by_placeholder("e.g. Garden View Residency").fill("Test Estate")
+    click(owner, "Save private property")
+    click(owner, "Open 3D CAD studio")
+    click(owner, "Save design")
+    owner.get_by_text("Private design saved.", exact=False).wait_for()
+    click(owner, "Request admin approval")
+    owner.get_by_text("Awaiting admin review", exact=False).wait_for()
+    buyer = tab()
+    register(buyer, "Buyer")
+    click(buyer, "Explore homes")
+    buyer.locator(".explore").wait_for()
+    assert not buyer.get_by_text("Test Estate").count()
+    admin = tab()
+    admin.evaluate(
+        "key=>sessionStorage.setItem('planner-session-v2',key)",
+        social_session("github", 999999, "QA Admin", "qa@example.test", "buyer")[
+            "token"
+        ],
+    )
+    admin.reload()
+    admin.locator(".mast .solid", has_text="Workspace").click()
+    admin.locator("article", has_text="Test Estate").get_by_text(
+        "Review submission"
+    ).click()
+    click(admin, "Approve and publish")
+    admin.get_by_text("Reviewed version published.", exact=False).wait_for()
+    buyer.reload()
+    buyer.locator(".mast .solid", has_text="Workspace").click()
+    click(buyer, "Explore homes")
+    buyer.get_by_role("button", name="Open Test Estate", exact=True).click()
+    click(buyer, "Open 3D CAD studio")
+    buyer.get_by_text("My private design").wait_for()
+    assert buyer.get_by_text("Request admin approval").count() == 0
+    assert buyer.get_by_label("Restore a saved design").count() == 0
+    print(
+        "PASS: private creation > snapshot submission > admin approval > buyer private copy"
+    )
+    b.close()

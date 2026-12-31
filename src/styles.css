@@ -71,7 +71,6 @@
 .blueprint-only-canvas > .blueprint-example { position: absolute; }
 .blueprint-only-editor .editor-top { max-width: 1440px; }
 .twin-callout, .twin-page { display: none !important; }
-.property-blueprint-actions .outline-button:nth-child(3) { display: none; }
 .twin-open, .tour-twin-button { display: none !important; }
 .room-tour-stage { position: relative; overflow: hidden; }
 .room-tour-stage > .blueprint-example { position: absolute; }

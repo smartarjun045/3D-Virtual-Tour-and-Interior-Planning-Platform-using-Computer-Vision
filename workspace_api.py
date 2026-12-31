@@ -1,0 +1,558 @@
+"""Account-bound property access. Only reviewed snapshots enter the shared catalogue."""
+
+from contextlib import contextmanager
+import hashlib
+import json
+import os
+import secrets
+import time
+from datetime import date
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+import httpx
+from argon2 import PasswordHasher
+from argon2.exceptions import VerifyMismatchError
+from fastapi import APIRouter, Depends, Header, HTTPException
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from sqlalchemy import (
+    JSON,
+    Column,
+    ForeignKey,
+    Integer,
+    String,
+    create_engine,
+    or_,
+    select,
+    update,
+)
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, declarative_base
+
+router = APIRouter(prefix="/api/workspace")
+Base = declarative_base()
+passwords = PasswordHasher()
+Role = Literal["buyer", "builder", "owner"]
+
+
+def uid():
+    return secrets.token_hex(16)
+
+
+class Account(Base):
+    __tablename__ = "planner_accounts"
+    id = Column(String, primary_key=True, default=uid)
+    identity = Column(String, nullable=False, unique=True)
+    email = Column(String, nullable=False)
+    name = Column(String, nullable=False)
+    role = Column(String, nullable=False)
+    password = Column(String)
+
+    @property
+    def admin(self):
+        # Never match a client-supplied email address or a display name.
+        if self.identity.startswith("google:"):
+            emails = {
+                e.strip().casefold()
+                for e in os.getenv("ADMIN_GOOGLE_EMAILS", "").split(",")
+                if e.strip()
+            }
+            return self.email.casefold() in emails
+        allowed = os.getenv("ADMIN_GITHUB_ID", "").strip()
+        return allowed.isdecimal() and self.identity == "github:" + allowed
+
+    def profile(self):
+        return dict(
+            id=self.id,
+            name=self.name,
+            email=self.email,
+            initials="".join(w[0].upper() for w in self.name.split()[:2]),
+            provider=self.identity.split(":")[0],
+            role="admin" if self.admin else self.role,
+        )
+
+
+class Login(Base):
+    __tablename__ = "planner_sessions"
+    digest = Column(String, primary_key=True)
+    user_id = Column(ForeignKey(Account.id), nullable=False)
+    expires = Column(Integer, nullable=False)
+
+
+class Listing(Base):
+    __tablename__ = "planner_properties"
+    id = Column(String, primary_key=True, default=uid)
+    owner = Column(ForeignKey(Account.id), index=True)
+    details = Column(JSON, nullable=False)
+    live = Column(JSON(none_as_null=True))
+    pending = Column(JSON(none_as_null=True))
+    review_id = Column(String)
+    decision = Column(String)
+    reviewed_by = Column(ForeignKey(Account.id))
+
+    def visible_to(self, user):
+        own = user.id == self.owner
+        status = (
+            "published"
+            if self.live is not None
+            else "review"
+            if self.review_id
+            else "draft"
+        )
+        result = dict(
+            self.details,
+            id=self.id,
+            owned=own,
+            verified=self.live is not None,
+            status=status,
+            approvedLayout=self.live,
+        )
+        if own or user.admin:
+            result.update(
+                reviewId=self.review_id,
+                decision=self.decision,
+                pendingLayout=self.pending,
+            )
+        return result
+
+
+class Saved(Base):
+    __tablename__ = "planner_designs"
+    id = Column(String, primary_key=True)
+    owner = Column(ForeignKey(Account.id), nullable=False, index=True)
+    property_id = Column(String, nullable=False)
+    data = Column(JSON, nullable=False)
+
+
+@lru_cache
+def database(url):
+    engine = create_engine(url, pool_pre_ping=True)
+    Base.metadata.create_all(engine)
+    with Session(engine) as db:
+        if not db.scalar(select(Listing.id).limit(1)):
+            for item in json.loads(
+                Path(__file__).with_name("starter_properties.json").read_text()
+            ):
+                public = item.pop("status") == "published"
+                item.pop("verified")
+                db.add(
+                    Listing(
+                        id=item.pop("id"),
+                        details=item,
+                        live={} if public else None,
+                        pending=None if public else {},
+                        review_id=None if public else uid(),
+                    )
+                )
+            try:
+                db.commit()
+            except IntegrityError:
+                db.rollback()  # Concurrent first start.
+    return engine
+
+
+def session():
+    url = os.getenv("DATABASE_URL", "")
+    if url.startswith(("postgres://", "postgresql://")):
+        url = "postgresql+psycopg://" + url.split("://", 1)[1]
+    if os.getenv("RENDER") and not url.startswith("postgresql+psycopg://"):
+        raise HTTPException(503, "A persistent workspace database is required.")
+    with Session(database(url or "sqlite:///planner.sqlite3")) as db:
+        yield db
+
+
+def digest(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def issue(db, user):
+    db.flush()
+    token = secrets.token_urlsafe(32)
+    db.add(
+        Login(digest=digest(token), user_id=user.id, expires=int(time.time()) + 86400)
+    )
+    db.commit()
+    return {"user": user.profile(), "token": token}
+
+
+def current_user(authorization: str = Header(""), db: Session = Depends(session)):
+    login = (
+        db.get(Login, digest(authorization[7:]))
+        if authorization.startswith("Bearer ")
+        else None
+    )
+    if not login or login.expires <= time.time():
+        raise HTTPException(401, "Sign in to continue.")
+    return db.get(Account, login.user_id)
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid", str_strip_whitespace=True, allow_inf_nan=False
+    )
+
+
+class Credentials(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    email: str = Field(max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    password: str = Field(min_length=8, max_length=256)
+
+
+class Registration(Credentials):
+    name: str = Field(min_length=1, max_length=100, pattern=r"\S")
+    role: Role = "buyer"
+
+
+@router.post("/register")
+def register(data: Registration, db: Session = Depends(session)):
+    email = data.email.lower()
+    user = Account(
+        identity="email:" + email,
+        email=email,
+        name=data.name.strip(),
+        role=data.role,
+        password=passwords.hash(data.password),
+    )
+    db.add(user)
+    try:
+        return issue(db, user)
+    except IntegrityError:
+        raise HTTPException(409, "This email is already registered. Sign in instead.")
+
+
+@router.post("/login")
+def login(data: Credentials, db: Session = Depends(session)):
+    user = db.scalar(
+        select(Account).where(Account.identity == "email:" + data.email.lower())
+    )
+    try:
+        if user and passwords.verify(user.password, data.password):
+            return issue(db, user)
+    except VerifyMismatchError:
+        pass
+    raise HTTPException(401, "Incorrect email or password.")
+
+
+def social_session(provider, subject, name, email, role):
+    with contextmanager(session)() as db:
+        identity = provider + ":" + str(subject)
+        user = db.scalar(select(Account).where(Account.identity == identity))
+        if not user:
+            user = Account(identity=identity, email=email, name=name, role=role)
+            db.add(user)
+        else:
+            user.email = email
+            user.name = name
+        return issue(db, user)
+
+
+class Google(Strict):
+    access_token: str = Field(min_length=1, max_length=4096)
+    role: Role = "buyer"
+
+
+@router.post("/google")
+def google(data: Google):
+    client_id = os.getenv("GOOGLE_CLIENT_ID")
+    if not client_id:
+        raise HTTPException(503, "Google sign-in is not configured on the server.")
+    try:
+        with httpx.Client(timeout=10) as client:
+            check = client.post(
+                "https://oauth2.googleapis.com/tokeninfo",
+                data={"access_token": data.access_token},
+            )
+            check.raise_for_status()
+            info = check.json()
+            if info.get("aud") != client_id or int(info.get("expires_in", 0)) <= 0:
+                raise HTTPException(401, "Google session is invalid.")
+            response = client.get(
+                "https://www.googleapis.com/oauth2/v3/userinfo",
+                headers={"Authorization": "Bearer " + data.access_token},
+            )
+            response.raise_for_status()
+            profile = response.json()
+            if (
+                profile.get("email_verified") is not True
+                or not profile.get("sub")
+                or not profile.get("email")
+            ):
+                raise HTTPException(401, "Verify your Google email first.")
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(401, "Google sign-in failed.")
+    return social_session(
+        "google",
+        profile["sub"],
+        profile.get("name") or profile["email"],
+        profile["email"],
+        data.role,
+    )
+
+
+@router.post("/logout")
+def logout(authorization: str = Header(""), db: Session = Depends(session)):
+    if authorization.startswith("Bearer "):
+        db.query(Login).filter(Login.digest == digest(authorization[7:])).delete()
+        db.commit()
+    return {"ok": True}
+
+
+Point = tuple[float, float]
+
+
+class Wall(Strict):
+    start: Point
+    end: Point
+    thickness: float | None = None
+
+
+class Room(Strict):
+    name: str
+    polygon: list[Point] = Field(min_length=3, max_length=1000)
+    type: str | None = None
+    areaSqFt: float | None = None
+
+
+class Opening(Strict):
+    position: Point
+    width: float | None = None
+    wall_index: int | None = None
+    type: Literal["door", "window"] | None = None
+
+
+class Blueprint(Strict):
+    model_config = ConfigDict(extra="ignore", allow_inf_nan=False)
+    rooms: list[Room] = Field(min_length=1, max_length=200)
+    walls: list[Wall] = Field(max_length=2000)
+    doors: list[Opening] = Field(default_factory=list, max_length=500)
+    windows: list[Opening] = Field(default_factory=list, max_length=500)
+    plotDimensions: str | None = None
+    totalAreaSqFt: float | None = None
+    scale: float | None = None
+    ai_provider: str | None = None
+    ai_model: str | None = None
+
+
+class PropertyInput(Strict):
+    title: str = Field(min_length=1, max_length=160)
+    city: str
+    locality: str
+    price: float = Field(ge=0)
+    area: float = Field(ge=0)
+    beds: int = Field(ge=0)
+    baths: int = Field(ge=0)
+    type: str
+    image: str
+    description: str
+    blueprintPlan: str | None = None
+    rawBlueprint: Blueprint | None = None
+
+    @model_validator(mode="after")
+    def normalize_plan(self):
+        if self.blueprintPlan and self.blueprintPlan.lstrip().startswith("{"):
+            if self.rawBlueprint is None:
+                self.rawBlueprint = Blueprint.model_validate_json(self.blueprintPlan)
+            self.blueprintPlan = self.rawBlueprint.model_dump_json(exclude_none=True)
+        return self
+
+
+class Furniture(Strict):
+    id: str = Field(min_length=1, max_length=160)
+    category: Literal[
+        "bed",
+        "sofa",
+        "tv",
+        "table",
+        "chair",
+        "lamp",
+        "wardrobe",
+        "rug",
+        "plant",
+        "counter",
+        "bath",
+        "toilet",
+        "shower",
+        "desk",
+    ]
+    name: str = Field(min_length=1, max_length=160)
+    roomType: str
+    position: tuple[float, float, float] | None = None
+    rotation: float | None = None
+
+
+class Finish(Strict):
+    color: str | None = Field(None, pattern=r"^#[a-fA-F0-9]{6}$")
+    accent: str | None = Field(None, pattern=r"^#[a-fA-F0-9]{6}$")
+    size: float | None = Field(None, gt=0, le=5)
+    style: str | None = Field(None, max_length=100)
+
+
+class Layout(Strict):
+    items: list[Furniture] = Field(max_length=500)
+    palette: dict[str, Finish] = Field(max_length=5000)
+
+    @model_validator(mode="after")
+    def unique_ids(self):
+        if len(set(i.id for i in self.items)) != len(self.items):
+            raise ValueError("Duplicate furniture identifier.")
+        return self
+
+
+class DesignInput(Strict):
+    name: str = Field(min_length=1, max_length=120)
+    layout: Layout
+
+
+def accessible(db, user, property_id):
+    item = db.get(Listing, property_id)
+    if not item or (item.owner != user.id and not user.admin and item.live is None):
+        raise HTTPException(404, "Property not found.")
+    return item
+
+
+@router.get("")
+def workspace(user=Depends(current_user), db: Session = Depends(session)):
+    query = select(Listing)
+    if not user.admin:
+        query = query.where(or_(Listing.owner == user.id, Listing.live.is_not(None)))
+    listings = db.scalars(query).all()
+    ids = [p.id for p in listings] + ["guided-sample"]
+    saved = db.scalars(
+        select(Saved).where(Saved.owner == user.id, Saved.property_id.in_(ids))
+    )
+    return {
+        "user": user.profile(),
+        "properties": [p.visible_to(user) for p in listings],
+        "drafts": {
+            d.property_id: d.layout
+            for d in db.scalars(
+                select(Draft).where(Draft.owner == user.id, Draft.property_id.in_(ids))
+            )
+        },
+        "designs": [s.data for s in saved],
+    }
+
+
+@router.post("/properties")
+def create_property(
+    data: PropertyInput, user=Depends(current_user), db: Session = Depends(session)
+):
+    details = data.model_dump(exclude_none=True)
+    details.update(
+        builder=user.name,
+        views=0,
+        createdAt=date.today().isoformat(),
+        tags=["3D tour"],
+        accent="#345549",
+    )
+    item = Listing(owner=user.id, details=details)
+    db.add(item)
+    db.commit()
+    return item.visible_to(user)
+
+
+@router.post("/properties/{pid}/designs")
+def save_design(
+    pid: str,
+    data: DesignInput,
+    user=Depends(current_user),
+    db: Session = Depends(session),
+):
+    if pid != "guided-sample":
+        accessible(db, user, pid)
+    key = uid()
+    record = dict(
+        id=key,
+        propertyId=pid,
+        name=data.name,
+        createdAt=date.today().isoformat(),
+        planData=data.layout.model_dump_json(exclude_none=True),
+        wallColor="#f5eee4",
+        floorColor="#b9855d",
+        furniture=[f.name for f in data.layout.items],
+    )
+    db.add(Saved(id=key, owner=user.id, property_id=pid, data=record))
+    db.commit()
+    return record
+
+
+@router.post("/properties/{pid}/request")
+def request_review(
+    pid: str, data: Layout, user=Depends(current_user), db: Session = Depends(session)
+):
+    item = accessible(db, user, pid)
+    if item.owner != user.id and not user.admin:
+        raise HTTPException(
+            403, "Only the property owner or administrator may request publication."
+        )
+    result = db.execute(
+        update(Listing)
+        .where(Listing.id == pid, Listing.review_id.is_(None))
+        .values(
+            pending=data.model_dump(exclude_none=True),
+            review_id=uid(),
+            decision="pending",
+        )
+    )
+    if not result.rowcount:
+        raise HTTPException(409, "This property is already awaiting review.")
+    db.commit()
+    return item.visible_to(user)
+
+
+class Decision(Strict):
+    reviewId: str
+    action: Literal["approve", "reject"]
+
+
+@router.post("/properties/{pid}/decision")
+def decide(
+    pid: str, data: Decision, user=Depends(current_user), db: Session = Depends(session)
+):
+    if not user.admin:
+        raise HTTPException(403, "Administrator approval required.")
+    values = dict(
+        review_id=None, pending=None, decision=data.action, reviewed_by=user.id
+    )
+    if data.action == "approve":
+        values["live"] = Listing.pending
+    result = db.execute(
+        update(Listing)
+        .where(Listing.id == pid, Listing.review_id == data.reviewId)
+        .values(**values)
+    )
+    if not result.rowcount:
+        raise HTTPException(409, "The review has changed. Refresh the workspace.")
+    db.commit()
+    return db.get(Listing, pid).visible_to(user)
+
+
+class Draft(Base):
+    __tablename__ = "planner_private_layouts"
+    owner = Column(ForeignKey(Account.id), primary_key=True)
+    property_id = Column(String, primary_key=True)
+    layout = Column(JSON, nullable=False)
+
+
+@router.post("/properties/{pid}/draft")
+def save_draft(
+    pid: str, data: Layout, user=Depends(current_user), db: Session = Depends(session)
+):
+    if pid != "guided-sample":
+        accessible(db, user, pid)
+    if db.bind.dialect.name == "postgresql":
+        from sqlalchemy.dialects.postgresql import insert
+    else:
+        from sqlalchemy.dialects.sqlite import insert
+    stmt = insert(Draft).values(
+        owner=user.id, property_id=pid, layout=data.model_dump(exclude_none=True)
+    )
+    db.execute(
+        stmt.on_conflict_do_update(
+            index_elements=[Draft.owner, Draft.property_id],
+            set_={"layout": stmt.excluded.layout},
+        )
+    )
+    db.commit()
+    return {"ok": True}

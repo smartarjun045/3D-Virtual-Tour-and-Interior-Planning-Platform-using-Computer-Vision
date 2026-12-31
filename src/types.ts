@@ -14,7 +14,13 @@ export interface User {
   provider?: 'google' | 'github' | 'email'
 }
 
+export type Layout = {items:import('./furnish').FurnitureItemData[];palette:import('./interior').Palette}
 export interface Property {
+  owned?:boolean
+  approvedLayout?:Layout|null
+  pendingLayout?:Layout|null
+  reviewId?:string|null
+  decision?:string|null
   id: string
   title: string
   city: string

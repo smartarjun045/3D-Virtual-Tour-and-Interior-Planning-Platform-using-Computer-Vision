@@ -63,3 +63,6 @@ computer_vision/runs/
 computer_vision/downloads/
 computer_vision/deps/
 computer_vision/parser/
+
+# Local account and listing database
+*.sqlite3*

@@ -16,7 +16,8 @@ with sync_playwright() as pw:
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
             page.get_by_label('Next view').click()
     page.set_viewport_size({'width':1100,'height':780})
-    from access_check import enter_home
+    from access_check import enter_home, track_drafts
+    draft=track_drafts(page)
     enter_home(page)
     page.get_by_role('button',name='Catalogue',exact=True).click()
     for room,count in [('',40),('living',14),('master',7),('guest',6),('kitchen',6),('bathroom',7)]:
@@ -26,6 +27,6 @@ with sync_playwright() as pw:
     assert page.locator('.piece h3').inner_text()=='Front-load washer'
     page.wait_for_selector('.product-view small')
     page.get_by_role('button',name='Add to room +').click()
-    page.wait_for_function("JSON.parse(localStorage.getItem('home3d:v1:guided-sample')).items.at(-1).name==='Front-load washer'")
+    draft(lambda d:d['items'] and d['items'][-1]['name']=='Front-load washer')
     browser.close()
     print('Intro, filters, washer preview and placement passed')

@@ -1,0 +1,97 @@
+[
+  {
+    "id": "skyline-residence",
+    "title": "Skyline Residence",
+    "city": "Pune",
+    "locality": "Kalyani Nagar",
+    "price": 12500000,
+    "area": 1460,
+    "beds": 3,
+    "baths": 3,
+    "status": "published",
+    "type": "Apartment",
+    "image": "SKYLINE",
+    "accent": "#5271ff",
+    "builder": "Nisha Developers",
+    "views": 1284,
+    "createdAt": "2026-08-05",
+    "verified": true,
+    "tags": [
+      "Ready to move",
+      "3D tour"
+    ],
+    "description": "A light-filled 3 BHK designed for modern family living, with an expansive balcony and amenity access.",
+    "blueprintPlan": "home1"
+  },
+  {
+    "id": "verde-villas",
+    "title": "Verde Villas",
+    "city": "Bengaluru",
+    "locality": "Whitefield",
+    "price": 21000000,
+    "area": 2380,
+    "beds": 4,
+    "baths": 4,
+    "status": "published",
+    "type": "Villa",
+    "image": "VERDE",
+    "accent": "#3f9774",
+    "builder": "GreenDoor Realty",
+    "views": 892,
+    "createdAt": "2026-08-02",
+    "verified": true,
+    "tags": [
+      "Private garden",
+      "3D tour"
+    ],
+    "description": "Contemporary independent villa with a landscaped garden, double-height living room and flexible study.",
+    "blueprintPlan": "home2"
+  },
+  {
+    "id": "aura-heights",
+    "title": "Aura Heights",
+    "city": "Mumbai",
+    "locality": "Powai",
+    "price": 18500000,
+    "area": 1120,
+    "beds": 2,
+    "baths": 2,
+    "status": "review",
+    "type": "Apartment",
+    "image": "AURA",
+    "accent": "#ed855d",
+    "builder": "Nisha Developers",
+    "views": 356,
+    "createdAt": "2026-08-07",
+    "verified": false,
+    "tags": [
+      "New launch"
+    ],
+    "description": "Efficiently planned urban two-bedroom home close to business hubs, lakeside walks and metro access.",
+    "blueprintPlan": "home1"
+  },
+  {
+    "id": "the-courtyard",
+    "title": "The Courtyard",
+    "city": "Hyderabad",
+    "locality": "Kokapet",
+    "price": 9800000,
+    "area": 1280,
+    "beds": 3,
+    "baths": 2,
+    "status": "published",
+    "type": "Apartment",
+    "image": "COURTYARD",
+    "accent": "#ad76c8",
+    "builder": "Riverview Homes",
+    "views": 615,
+    "createdAt": "2026-07-29",
+    "verified": true,
+    "tags": [
+      "Clubhouse",
+      "3D tour"
+    ],
+    "description": "Thoughtful community living with a central green court, generous bedrooms and a functional kitchen.",
+    "blueprintPlan": "home3"
+  }
+]

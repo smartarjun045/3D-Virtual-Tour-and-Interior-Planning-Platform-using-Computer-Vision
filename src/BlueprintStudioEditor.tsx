@@ -1,3 +1,4 @@
+import { privateLayout, remember } from './workspace'
 import { useState } from 'react'
 import BlueprintEditor from './BlueprintEditor'
 import type { Design, Property } from './types'
@@ -6,26 +7,28 @@ export default function BlueprintStudioEditor({
   property,
   designs,
   onSave,
+  onRequest,
   initialAdvisorOpen = false,
 }: {
   property: Property
   designs: Design[]
   onSave: (design: Design) => void
+  onRequest?: () => void
   initialAdvisorOpen?: boolean
 }) {
   const [name, setName] = useState(designs[0]?.name || 'My new design')
   const [revision, setRevision] = useState(0)
-  const key = 'home3d:v1:' + property.id
+  const key = property.id
   const snapshots = designs.filter((d) => d.planData?.startsWith('{"items":'))
   function restore(id: string) {
     const snapshot = snapshots.find((d) => d.id === id)
     if (!snapshot?.planData) return
-    localStorage.setItem(key, snapshot.planData)
+    remember(key, JSON.parse(snapshot.planData))
     setRevision((v) => v + 1)
     setName(snapshot.name)
   }
   const save = () => {
-    const planData = localStorage.getItem(key) || undefined
+    const planData = JSON.stringify(privateLayout(key))
     const snapshot = planData ? JSON.parse(planData) : null
     onSave({
       planData,
@@ -51,9 +54,21 @@ export default function BlueprintStudioEditor({
           <p className="eyebrow">
             INTERIOR STUDIO · {property.title.toUpperCase()}
           </p>
-          <h2>Make the layout yours.</h2>
+          <h2>My private design</h2>
+          <small>
+            {property.reviewId
+              ? 'Awaiting admin review. Later edits remain private.'
+              : property.decision === 'reject'
+                ? 'Publication declined. Your draft is still private.'
+                : 'Changes are saved only to your account.'}
+          </small>
         </div>
         <div>
+          {onRequest && !property.reviewId && (
+            <button className="outline-button" onClick={onRequest}>
+              Request admin approval
+            </button>
+          )}
           {!!snapshots.length && (
             <select
               aria-label="Restore a saved design"
@@ -83,11 +98,11 @@ export default function BlueprintStudioEditor({
         <BlueprintEditor
           key={property.id + ':' + revision}
           propertyId={property.id}
+          initialLayout={property.approvedLayout}
           room="entire"
           plan={property.blueprintPlan}
           rawBlueprint={property.rawBlueprint}
           initialAdvisorOpen={initialAdvisorOpen}
-
         />
       </div>
     </section>

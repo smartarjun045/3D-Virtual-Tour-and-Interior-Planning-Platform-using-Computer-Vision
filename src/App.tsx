@@ -1,8 +1,10 @@
+import { bindWorkspace, currentToken, flushAll, linkImport, privateLayout, request, resetWorkspace, tokenKey, type Session, type Workspace } from './workspace'
+import './approval.css'
 import Showcase,{Wordmark} from './Showcase'
 import { lazy,Suspense, useEffect, useMemo, useState } from 'react'
 import ModelMetrics from './ModelMetrics'
-import { formatCompactMoney, formatMoney, loadSession, loadStore, saveSession, saveStore } from './data'
-import type { Design, Property, PropertyStatus, Role, User } from './types'
+import { formatCompactMoney, formatMoney } from './data'
+import type { AppStore, Design, Property, Role, User } from './types'
 import SmartAssistant from './SmartAssistant'
 const BlueprintEditor=lazy(()=>import('./BlueprintEditor'))
 const ThreeHome=lazy(()=>import('./ThreeHome'))
@@ -14,13 +16,13 @@ const AuthPage=lazy(()=>import('./AuthPage'))
 import { recognizeFloorPlanWithAi, type AiRecognitionResult } from './floorPlanAiRecognizer'
 
 
-type Page = 'sample' | 'home' | 'explore' | 'dashboard' | 'upload' | 'property' | 'tour' | 'editor' | 'calculator' | 'admin' | 'import' | 'advisor' | 'auth'
+type Page = 'publicView' | 'review' | 'sample' | 'home' | 'explore' | 'dashboard' | 'upload' | 'property' | 'tour' | 'editor' | 'calculator' | 'admin' | 'import' | 'advisor' | 'auth'
 
 const navForRole: Record<Role, { page: Page; label: string; icon: string }[]> = {
   buyer: [{ page: 'dashboard', label: 'My space', icon: '◫' }, { page: 'explore', label: 'Explore homes', icon: '⌕' }, { page: 'advisor', label: 'Interior advisor', icon: '✦' }, { page: 'import', label: 'Import plan', icon: '↑' }, { page: 'calculator', label: 'EMI planner', icon: '₹' }],
   builder: [{ page: 'dashboard', label: 'Overview', icon: '◫' }, { page: 'upload', label: 'Add a property', icon: '+' }, { page: 'import', label: 'Import plan', icon: '↑' }, { page: 'advisor', label: 'Interior advisor', icon: '✦' }, { page: 'explore', label: 'Listings', icon: '⌕' }],
   owner: [{ page: 'dashboard', label: 'My property', icon: '◫' }, { page: 'upload', label: 'Add a property', icon: '+' }, { page: 'import', label: 'Import plan', icon: '↑' }, { page: 'advisor', label: 'Interior advisor', icon: '✦' }, { page: 'explore', label: 'Market', icon: '⌕' }],
-  admin: [{ page: 'admin', label: 'Control center', icon: '◫' }, { page: 'explore', label: 'All listings', icon: '⌕' }, { page: 'import', label: 'Import plan', icon: '↑' }, { page: 'advisor', label: 'Interior advisor', icon: '✦' }],
+  admin: [{page:'dashboard', label:'My space',icon:'⌂'}, { page: 'admin', label: 'Control center', icon: '◫' }, { page: 'explore', label: 'All listings', icon: '⌕' }, { page: 'import', label: 'Import plan', icon: '↑' }, { page: 'advisor', label: 'Interior advisor', icon: '✦' }],
 }
 
 const pageTitles: Partial<Record<Page, { eyebrow: string; title: string }>> = {
@@ -38,8 +40,11 @@ const roles: { role: Role; copy: string; icon: string }[] = [
 ]
 
 function App() {
-  const [store, setStore] = useState(loadStore)
-  const [user, setUser] = useState<User | null>(loadSession)
+  const [store, setStore] = useState<AppStore>({properties:[], designs:[]})
+  const [token,setToken]=useState('')
+  const [restoring,setRestoring]=useState(!!currentToken())
+  const [busy,setBusy]=useState(false)
+  const [user, setUser] = useState<User | null>(null)
   const [page, setPage] = useState<Page>('home')
   const [selectedId, setSelectedId] = useState('skyline-residence')
   const [destination, setDestination] = useState<'sample' | 'import' | null>(null)
@@ -47,7 +52,7 @@ function App() {
   const [toast, setToast] = useState('')
   const selected = store.properties.find(p => p.id === selectedId) || store.properties[0]
 
-  const updateStore = (update: typeof store) => { setStore(update); saveStore(update) }
+
   const notify = (message: string) => { setToast(message); window.setTimeout(() => setToast(''), 3400) }
   const openProperty = (property: Property, next: Page = 'property') => { setSelectedId(property.id); setPage(next); window.scrollTo({ top: 0, behavior: 'smooth' }) }
   function home() {
@@ -55,35 +60,122 @@ function App() {
     setDestination(null)
     window.scrollTo(0, 0)
   }
-  function signIn(nextUser: User) {
-    saveSession(nextUser)
-    setUser(nextUser)
-    setPage(destination ?? (nextUser.role === 'admin' ? 'admin' : 'dashboard'))
+  function activate(data:Workspace,key:string){
+    bindWorkspace(data,key)
+    setStore({properties:data.properties,designs:data.designs})
+    setUser(data.user)
+    setToken(key)
+    setSelectedId(data.properties[0]?.id ?? '')
+  }
+  async function signIn(session: Session, remember=false) {
+    const data=await request<Workspace>('',undefined,session.token)
+    sessionStorage.removeItem(tokenKey)
+    localStorage.removeItem(tokenKey)
+    const storage=remember?localStorage:sessionStorage
+    storage.setItem(tokenKey,session.token)
+    activate(data,session.token)
+    setPage(destination ?? (data.user.role === 'admin' ? 'admin' : 'dashboard'))
     setDestination(null)
     window.scrollTo(0, 0)
-    notify(`Welcome, ${nextUser.name.split(' ')[0]}.`)
+    notify(`Welcome, ${data.user.name.split(' ')[0]}.`)
   }
-  function signOut() {
-    saveSession(null)
+  function leave(){
+    resetWorkspace()
+    setToken('')
+    setUser(null)
+    setStore({properties:[],designs:[]})
+    home()
+  }
+  async function signOut() {
+    const pending=flushAll()
     setUser(null)
     home()
-    notify('You have been signed out.')
+    await pending
+    if(currentToken()!==token)return
+    sessionStorage.removeItem(tokenKey)
+    localStorage.removeItem(tokenKey)
+    leave()
+    request('/logout',{},token).catch(()=>notify('Signed out locally. Server logout could not be confirmed.'))
   }
+  useEffect(()=>{
+    const key=currentToken()
+    if(!key)return
+    let active=true
+    request<Workspace>('',undefined,key).then(data=>{
+      if(active && currentToken()===key)activate(data,key)
+    }).catch(()=>{if(active)notify('Sign in again to open your workspace.')})
+      .finally(()=>{if(active)setRestoring(false)})
+    return ()=>{active=false}
+  },[])
   useEffect(() => {
-    function checkSession() {
-      if (user && loadSession()?.id !== user.id) {
-        setUser(null)
-        home()
+    function checkSession(){
+      if(token && currentToken()!==token)leave()
+    }
+    function expired(){
+      if(currentToken()===token){
+        localStorage.removeItem(tokenKey)
+        sessionStorage.removeItem(tokenKey)
       }
+      leave()
+      notify('Your session expired. Sign in again.')
     }
-    window.addEventListener('storage', checkSession)
-    window.addEventListener('pageshow', checkSession)
-    return () => {
-      window.removeEventListener('storage', checkSession)
-      window.removeEventListener('pageshow', checkSession)
+    function saveError(){notify('Private changes could not be saved. Please retry.')}
+    window.addEventListener('storage',checkSession)
+    window.addEventListener('pageshow',checkSession)
+    window.addEventListener('planner-expired',expired)
+    window.addEventListener('planner-save-error',saveError)
+    return ()=>{
+      window.removeEventListener('storage',checkSession)
+      window.removeEventListener('pageshow',checkSession)
+      window.removeEventListener('planner-expired',expired)
+      window.removeEventListener('planner-save-error',saveError)
     }
-  }, [user])
+  },[token])
 
+  async function run(task:()=>Promise<void>){
+    if(busy||!token||token!==currentToken())return
+    setBusy(true)
+    try{await task()}catch(e){notify(e instanceof Error?e.message:'Could not save changes.')}
+    finally{setBusy(false)}
+  }
+  function create(p:Property,source?:string){
+    run(async()=>{
+      const {title,city,locality,price,area,beds,baths,type,image,description,blueprintPlan,rawBlueprint}=p
+      const created=await request<Property>('/properties',{title,city,locality,price,area,beds,baths,type,image,description,blueprintPlan,rawBlueprint},token)
+      if(token!==currentToken())return
+      linkImport(created.id,source)
+      setStore(prev=>({...prev,properties:[created,...prev.properties]}))
+      openProperty(created)
+      notify('Saved privately. This property is not listed.')
+    })
+  }
+  function saveDesign(design: Design){
+    run(async()=>{
+      const saved=await request<Design>('/properties/'+design.propertyId+'/designs',{name:design.name,layout:JSON.parse(design.planData!)},token)
+      if(token!==currentToken())return
+      setStore(prev=>({...prev,designs:[saved,...prev.designs]}))
+      notify('Private design saved.')
+    })
+  }
+  function moderate(property:Property,action:'request'|'approve'|'reject'){
+    run(async()=>{
+      const submit=action==='request'
+      const body=submit?privateLayout(property.id):{reviewId:property.reviewId,action}
+      if(!body)throw Error('Wait for the layout to load.')
+      const next=await request<Property>('/properties/'+property.id+(submit?'/request':'/decision'),body,token)
+      if(token!==currentToken())return
+      setStore(prev=>({...prev,properties:prev.properties.map(p=>p.id===next.id?next:p)}))
+      if(!submit)setPage('admin')
+      notify(submit?'Snapshot sent for admin review.':action==='approve'?'Reviewed version published.':'Request rejected. No changes published.')
+    })
+  }
+  function refresh(){
+    run(async()=>{
+      await flushAll()
+      const data=await request<Workspace>('',undefined,token)
+      if(token===currentToken())activate(data,token)
+    })
+  }
   function openAuth(mode: 'signin' | 'register' = 'signin', next: typeof destination = null) {
     setDestination(next)
     setAuthMode(mode)
@@ -91,6 +183,7 @@ function App() {
     window.scrollTo(0, 0)
   }
   function proceed(next: typeof destination, mode: 'signin' | 'register' = 'signin') {
+    if(restoring)return notify('Checking your session…')
     if (!user) return openAuth(mode, next)
     setPage(next ?? (user.role === 'admin' ? 'admin' : 'dashboard'))
     window.scrollTo(0, 0)
@@ -111,17 +204,36 @@ function App() {
           <button onClick={home}>← Home</button><Wordmark/>
           <button className="forest" onClick={() => proceed('import')}>Import plan ↗︎</button>
         </header>
-        <div className="demo-title"><span>Sample residence</span><small>Changes saved in this browser</small></div>
+        <div className="demo-title"><span>Sample residence</span><small>Private to your account</small></div>
         <BlueprintEditor propertyId="guided-sample" startWalk/>
       </section>
     )
-    if (page === 'explore') return <Explore properties={store.properties.filter(p => p.status === 'published' || user?.role === 'admin' || p.builder === user?.name)} onOpen={openProperty} />
-    if (page === 'property') return <PropertyBlueprintPreview property={selected} onTour={() => openProperty(selected, 'tour')} onEditor={() => openProperty(selected, 'editor')} onCalculator={() => openProperty(selected, 'calculator')} />
-    if (page === 'tour') return <RoomTour property={selected} onEditor={() => openProperty(selected, 'editor')} />
-    if (page === 'editor') return <BlueprintStudioEditor property={selected} designs={store.designs.filter(d => d.propertyId === selected.id)} onSave={(design) => { updateStore({ ...store, designs: [...store.designs, design] }); notify('Your Blueprint3D design has been saved.') }} />
-    if (page === 'calculator') return <Calculator property={selected} />
-    if (page === 'upload') return <Upload user={user} onCreate={(property) => { updateStore({ ...store, properties: [property, ...store.properties] }); setSelectedId(property.id); setPage('dashboard'); notify('Property submitted for review.') }} />
-    if (page === 'admin') return <Admin properties={store.properties} onUpdateStatus={(id, status) => { updateStore({ ...store, properties: store.properties.map(p => p.id === id ? { ...p, status } : p) }); notify(status === 'published' ? 'Listing approved and published.' : 'Listing moved to draft.') }} onOpen={openProperty} />
+    if (page==='admin' && user.role==='admin')return <Admin properties={store.properties} onOpen={openProperty} refresh={refresh}/>
+    if (page==='explore')return <Explore properties={store.properties.filter(p=>p.status==='published')} onOpen={openProperty}/>
+    if (page==='upload')return <Upload user={user} onCreate={p=>create(p)}/>
+    if(page==='review' && user.role==='admin' && selected?.reviewId)return (
+      <section className="page-section">
+        <h2>{selected.title}</h2>
+        <p>Submitted version · {selected.builder} · {selected.city} · {formatMoney(selected.price)}</p>
+        <div className="review-tools">
+          <button onClick={()=>setPage('admin')}>Back to review queue</button>
+          <button onClick={()=>moderate(selected,'reject')}>Reject</button>
+          <button className="button" onClick={()=>moderate(selected,'approve')}>Approve and publish</button>
+        </div>
+        <div style={{height:'68dvh',position:'relative'}}>
+          <BlueprintEditor key={selected.reviewId} room="walk" reviewOnly initialLayout={selected.pendingLayout} plan={selected.blueprintPlan} rawBlueprint={selected.rawBlueprint}/>
+        </div>
+      </section>
+    )
+    if(selected && page==='publicView' && selected.approvedLayout)return (
+      <section className="page-section"><div className="review-tools">
+        <button onClick={()=>setPage('property')}>← My private copy</button><strong>{selected.title} · Approved version</strong>
+      </div><div style={{position:'relative',height:'70dvh'}}><BlueprintEditor room="walk" reviewOnly initialLayout={selected.approvedLayout} plan={selected.blueprintPlan} rawBlueprint={selected.rawBlueprint}/></div></section>
+    )
+    if (selected && page==='property')return <PropertyBlueprintPreview onPublished={()=>setPage('publicView')} property={selected} onTour={()=>openProperty(selected,'tour')} onEditor={()=>openProperty(selected,'editor')} onCalculator={()=>openProperty(selected,'calculator')}/>
+    if (selected && page==='tour')return <RoomTour property={selected} onEditor={()=>openProperty(selected,'editor')}/>
+    if (selected && (page==='editor'||page==='advisor'))return <BlueprintStudioEditor key={selected.id} property={selected} designs={store.designs.filter(d=>d.propertyId===selected.id)} onSave={saveDesign} initialAdvisorOpen={page==='advisor'} onRequest={selected.owned||user.role==='admin'?()=>moderate(selected,'request'):undefined}/>
+    if (selected && page==='calculator')return <Calculator property={selected}/>
     if (page === 'import') return <FloorPlanImporter onComplete={(imported) => {
       const newId = imported.planId || `prop-${Date.now()}`
       const newProp: Property = {
@@ -133,50 +245,21 @@ function App() {
         area: imported.area,
         beds: imported.beds,
         baths: imported.baths,
-        status: 'published',
+        status: 'draft',
         type: 'Apartment',
         image: (imported.title.slice(0, 6) || 'HOME').toUpperCase(),
         accent: '#4f46e5',
         builder: user?.name || 'Spatial Planning Studio',
         views: 1,
         createdAt: new Date().toISOString().slice(0, 10),
-        verified: true,
+        verified: false,
         tags: ['3D tour', 'CAD model', 'Floor plan attached'],
         description: `Immersive 3D space recognized with Computer Vision Spatial Synthesizer. Features ${imported.beds} bedrooms and ${imported.baths} bathrooms across ${imported.area} sq ft.`,
         blueprintPlan: imported.planJson,
         rawBlueprint: imported.rawBlueprint
       }
-      const newDesign: Design = {
-        id: `design-${Date.now()}`,
-        propertyId: newId,
-        name: `${imported.title} (3D CAD)`,
-        wallColor: '#f5eee4',
-        floorColor: '#b9855d',
-        furniture: ['Sofa', 'Dining table', 'Bed'],
-        createdAt: new Date().toISOString().slice(0, 10),
-        planData: imported.planJson
-      }
-      const updatedStore = {
-        ...store,
-        properties: [newProp, ...store.properties],
-        designs: [newDesign, ...store.designs]
-      }
-      updateStore(updatedStore)
-      setSelectedId(newId)
-      setPage('property')
-      notify(`"${imported.title}" added to your properties and published!`)
+      create(newProp, imported.planId)
     }} />
-    if (page === 'advisor') return (
-      <BlueprintStudioEditor
-        property={selected}
-        designs={store.designs.filter(d => d.propertyId === selected.id)}
-        initialAdvisorOpen={true}
-        onSave={(design) => {
-          updateStore({ ...store, designs: [...store.designs, design] })
-          notify('Your 3D design has been saved.')
-        }}
-      />
-    )
     return <Dashboard user={user!} properties={store.properties} designs={store.designs} onOpen={openProperty} onAdd={() => setPage('upload')} />
   })()
   return <div className="app-shell">
@@ -187,7 +270,8 @@ function App() {
       {content}
     </main>
     </Suspense>
-    {toast && <div className="toast"><span>✓</span>{toast}</div>}
+    {busy && <div className="workspace-saving" role="status">Updating workspace…</div>}
+    {toast && <div className="toast">{toast}</div>}
   </div>
 }
 
@@ -224,9 +308,9 @@ function Explore({ properties, onOpen }: { properties: Property[]; onOpen: (p: P
 function PropertyCard({ property, onOpen }: { property: Property; onOpen: (property: Property) => void }) { return <article className="property-card" onClick={() => onOpen(property)}><div className="property-image" style={{ '--accent': property.accent } as React.CSSProperties}><span className="image-label">{property.image}</span><div className="mini-buildings"><i /><i /><i /><i /></div><button className="heart" onClick={e => { e.stopPropagation(); e.currentTarget.classList.toggle('liked') }}>♡</button>{property.tags.includes('3D tour') && <span className="tour-badge">◉ 3D tour</span>}</div><div className="property-info"><div className="property-title-row"><h3>{property.title}</h3>{property.verified && <span className="verified">✓</span>}</div><p>{property.locality}, {property.city}</p><div className="property-meta"><span>{property.beds} beds</span><i /> <span>{property.baths} baths</span><i /> <span>{property.area.toLocaleString()} sq ft</span></div><div className="property-price"><b>{formatCompactMoney(property.price)}</b><span>onwards</span><button aria-label={`Open ${property.title}`}>→</button></div></div></article> }
 
 function Dashboard({ user, properties, designs, onOpen, onAdd, onTwin }: { user: User; properties: Property[]; designs: Design[]; onOpen: (p: Property, page?: Page) => void; onAdd: () => void; onTwin?: () => void }) {
-  const own = user.role === 'buyer' ? properties.filter(p => p.status === 'published').slice(0, 2) : properties.filter(p => p.builder === user.name || user.role === 'admin')
+  const own = properties.filter(p => p.owned || privateLayout(p.id) || user.role === 'admin' || designs.some(d=>d.propertyId===p.id))
   const isBuyer = user.role === 'buyer'
-  return <section className="page-section dashboard"><div className="dashboard-overview"><div className="stat-card"><span className="stat-icon blue">⌂</span><div><small>{isBuyer ? 'FEATURED HOMES' : 'TOTAL LISTINGS'}</small><b>{own.length}</b></div></div><div className="stat-card"><span className="stat-icon green">◉</span><div><small>{isBuyer ? 'AVAILABLE HOMES' : 'TOTAL VIEWS'}</small><b>{isBuyer ? properties.filter(p=>p.status==='published').length : own.reduce((total, p) => total + p.views, 0).toLocaleString()}</b></div></div><div className="stat-card"><span className="stat-icon peach">◇</span><div><small>{isBuyer ? 'SAVED DESIGNS' : 'PENDING REVIEW'}</small><b>{isBuyer ? designs.length : own.filter(p => p.status === 'review').length}</b><em className="muted">Updated today</em></div></div></div><div className="dashboard-split"><section className="panel"><div className="panel-title"><div><p className="eyebrow">{isBuyer ? 'PICK UP WHERE YOU LEFT OFF' : 'LISTING PERFORMANCE'}</p><h2>{isBuyer ? 'Featured homes' : 'Your properties'}</h2></div><button className="text-button" onClick={isBuyer ? () => onOpen(properties[0], 'explore') : onAdd}>{isBuyer ? 'View all' : '+ Add listing'}</button></div><div className="dashboard-properties">{own.slice(0, 3).map(p => <DashboardProperty key={p.id} property={p} onOpen={onOpen} buyer={isBuyer} />)}</div></section><section className="panel activity"><div className="panel-title"><div><p className="eyebrow">AT A GLANCE</p><h2>Saved designs</h2></div></div>{designs.slice(-4).reverse().map(d=>{
+  return <section className="page-section dashboard"><div className="dashboard-overview"><div className="stat-card"><span className="stat-icon blue">⌂</span><div><small>{isBuyer ? 'MY HOMES' : 'TOTAL LISTINGS'}</small><b>{own.length}</b></div></div><div className="stat-card"><span className="stat-icon green">◉</span><div><small>{isBuyer ? 'AVAILABLE HOMES' : 'TOTAL VIEWS'}</small><b>{isBuyer ? properties.filter(p=>p.status==='published').length : own.reduce((total, p) => total + p.views, 0).toLocaleString()}</b></div></div><div className="stat-card"><span className="stat-icon peach">◇</span><div><small>{isBuyer ? 'SAVED DESIGNS' : 'PENDING REVIEW'}</small><b>{isBuyer ? designs.length : own.filter(p => p.status === 'review').length}</b><em className="muted">Updated today</em></div></div></div><div className="dashboard-split"><section className="panel"><div className="panel-title"><div><p className="eyebrow">{isBuyer ? 'PICK UP WHERE YOU LEFT OFF' : 'LISTING PERFORMANCE'}</p><h2>{isBuyer ? 'My homes' : 'Your properties'}</h2></div><button className="text-button" onClick={isBuyer ? () => onOpen(properties[0], 'explore') : onAdd}>{isBuyer ? 'View all' : '+ Add listing'}</button></div><div className="dashboard-properties">{own.map(p => <DashboardProperty key={p.id} property={p} onOpen={onOpen} buyer={isBuyer} />)}</div></section><section className="panel activity"><div className="panel-title"><div><p className="eyebrow">AT A GLANCE</p><h2>Saved designs</h2></div></div>{designs.map(d=>{
     const property=properties.find(p=>p.id===d.propertyId)
     return property?<button key={d.id} className="design-link" onClick={()=>onOpen(property,'editor')}><b>{d.name}</b><small>{property.title} · {d.createdAt}</small></button>:null
   })}{!designs.length&&<p>Save a design in the studio to see it here.</p>}</section></div>{onTwin&&<section className="twin-callout"><button className="outline-button" onClick={onTwin}>Open live twin →</button></section>}<section className="quick-action"><div><span className="spark">✦</span><p className="eyebrow">AI FLOOR-PLAN STUDIO</p><h2>{isBuyer ? 'Picture your furniture in a real home.' : 'Bring your next listing to life.'}</h2><p>{isBuyer ? 'Open any 3D tour and create a palette, layout and mood that feels like yours.' : 'Upload a 2D plan. Our assisted pipeline creates an editable 3D starting point in minutes.'}</p></div><button className="button" onClick={isBuyer ? () => onOpen(properties[0], 'tour') : onAdd}>{isBuyer ? 'Open a 3D tour' : 'Create a listing'} <span>→</span></button></section></section>
@@ -301,7 +385,7 @@ function Upload({ user, onCreate }: { user: User | null; onCreate: (property: Pr
       area: Number(area) || 1200,
       beds,
       baths,
-      status: 'review',
+      status: 'draft',
       type: 'Apartment',
       image: title.slice(0, 7).toUpperCase(),
       accent: '#6179e8',
@@ -415,7 +499,7 @@ function Upload({ user, onCreate }: { user: User | null; onCreate: (property: Pr
           )}
 
           <button className="button upload-submit" disabled={!title.trim() || scanning} onClick={publish}>
-            {scanning ? 'Processing Floor Plan…' : 'Submit for review'} <span>→</span>
+            {scanning ? 'Processing Floor Plan…' : 'Save private property'} <span>→</span>
           </button>
         </div>
 
@@ -452,10 +536,20 @@ function Upload({ user, onCreate }: { user: User | null; onCreate: (property: Pr
   )
 }
 
-function Admin({ properties, onUpdateStatus, onOpen }: { properties: Property[]; onUpdateStatus: (id: string, status: PropertyStatus) => void; onOpen: (p: Property) => void }) { const review = properties.filter(p => p.status === 'review'); return <section className="page-section admin"><div className="admin-stats"><div><span>◫</span><b>{properties.length}</b><small>Total listings</small></div><div><span>◉</span><b>{review.length}</b><small>Awaiting review</small></div><div><span>✓</span><b>{properties.filter(p => p.status === 'published').length}</b><small>Published</small></div><div><span>↗︎</span><b>{properties.reduce((sum, p) => sum + p.views, 0).toLocaleString()}</b><small>Marketplace views</small></div></div><section className="panel review-panel"><div className="panel-title"><div><p className="eyebrow">REVIEW QUEUE</p><h2>Listings needing your attention</h2></div><span className="queue-badge">{review.length} open</span></div>{review.length ? review.map(p => <div className="review-row" key={p.id}><div className="tiny-image" style={{ background: p.accent }}>{p.image.slice(0, 2)}</div><div className="review-main"><b>{p.title}</b><span>{p.builder} · submitted {p.createdAt}</span></div><div className="review-checks"><span>✓ Details</span><span>{p.tags.includes('CAD model') ? '✓ CAD model' : '✓ Floor plan'}</span></div><button className="outline-button small" onClick={() => onOpen(p)}>Preview</button><button className="button small" onClick={() => onUpdateStatus(p.id, 'published')}>Approve</button><button className="icon-button" title="Move to draft" onClick={() => onUpdateStatus(p.id, 'draft')}>×</button></div>) : <div className="empty-state">The review queue is clear. Nicely done.</div>}</section><section className="panel"><div className="panel-title"><div><p className="eyebrow">MARKETPLACE HEALTH</p><h2>Recent listings</h2></div></div><div className="admin-list">{properties.slice(0, 4).map(p => <button key={p.id} onClick={() => onOpen(p)}><span className="tiny-image" style={{ background: p.accent }}>{p.image.slice(0, 2)}</span><b>{p.title}</b><small>{p.city}</small><span className={`status ${p.status}`}>{p.status}</span><i>→</i></button>)}</div></section></section> }
+function Admin({properties,onOpen,refresh}:{properties:Property[];onOpen:(p:Property,next?:Page)=>void;refresh:()=>void}){
+  const pending=properties.filter(p=>p.reviewId)
+  return <section className="page-section review-list">
+    <div className="review-tools"><h2>All properties</h2><button onClick={refresh}>Refresh</button></div>
+    <p>{pending.length} awaiting approval · Only the submitted snapshot can be published.</p>
+    {[...pending,...properties.filter(p=>!p.reviewId)].map(p=><article key={p.id}>
+      <div><b>{p.title}</b><p>{p.builder} · {p.city} · {p.status==='published'?'Published':'Private'}</p></div>
+      <div className="review-tools"><button onClick={()=>onOpen(p)}>Open property</button>
+      {p.reviewId&&<button className="button" onClick={()=>onOpen(p,'review')}>Review submission</button>}</div>
+    </article>)}
+  </section>
+}
 
-
-function PropertyBlueprintPreview({ property, onTour, onEditor, onCalculator, onTwin }: { property: Property; onTour: () => void; onEditor: () => void; onCalculator: () => void; onTwin?: () => void }) {
+function PropertyBlueprintPreview({ onPublished, property, onTour, onEditor, onCalculator, onTwin }: { onPublished:()=>void; property: Property; onTour: () => void; onEditor: () => void; onCalculator: () => void; onTwin?: () => void }) {
   return (
     <section className="property-blueprint-preview">
       <div className="property-blueprint-header">
@@ -463,15 +557,17 @@ function PropertyBlueprintPreview({ property, onTour, onEditor, onCalculator, on
           <p className="eyebrow">{property.type.toUpperCase()} · {property.locality.toUpperCase()}</p>
           <h1>{property.title}</h1>
           <p>{property.description}</p>
+          <p>{property.status==='published'?'Approved listing':'Private property'} · Your customisations are private.</p>
         </div>
         <div className="property-blueprint-actions">
+          {property.approvedLayout&&<button className="outline-button" onClick={onPublished}>View approved listing</button>}
           <button className="button" onClick={onTour}>Open 3D tour <span>→</span></button>
           <button className="outline-button" onClick={onEditor}>Open 3D CAD studio</button>
           <button className="text-button" onClick={onCalculator}>Calculate EMI →</button>
         </div>
       </div>
       <div className="property-blueprint-canvas">
-        <BlueprintEditor key={property.id} propertyId={property.id}
+        <BlueprintEditor key={property.id} propertyId={property.id} initialLayout={property.approvedLayout}
           plan={property.blueprintPlan}
           rawBlueprint={property.rawBlueprint}
 

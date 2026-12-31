@@ -36,6 +36,7 @@ export default function RoomTour({
         <BlueprintEditor
           key={property.id}
           propertyId={property.id}
+          initialLayout={property.approvedLayout}
           room="walk"
           plan={property.blueprintPlan}
           rawBlueprint={property.rawBlueprint}

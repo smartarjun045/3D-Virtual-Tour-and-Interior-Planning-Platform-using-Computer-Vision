@@ -1,10 +1,10 @@
 import React, { useState } from 'react'
 import type { Role, User } from './types'
-import { authenticateRegisteredUser, loadRegisteredUsers, saveRegisteredUser, resetUserPassword } from './data'
+import { request, type Session } from './workspace'
 import { GOOGLE_CLIENT_ID, triggerGitHubOAuth, triggerGoogleOAuth } from './authService'
 
 interface AuthProps {
-  onSignIn: (user: User) => void
+  onSignIn: (session: Session, remember?:boolean) => Promise<void>
   onClose?: () => void
   initialMode?: 'signin' | 'register'
 }
@@ -35,103 +35,26 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
   const [regRole, setRegRole] = useState<Role>('buyer')
   const [regAgreed, setRegAgreed] = useState(true)
 
-  const [oauthModal, setOauthModal] = useState<'google' | 'github' | null>(null)
-  const [oauthInput, setOauthInput] = useState('')
-  const [oauthLoading, setOauthLoading] = useState(false)
-  const [oauthError, setOauthError] = useState('')
   const [isAuthenticating, setIsAuthenticating] = useState<string | null>(null)
-
-  // Forgot Password State & Interactive Recovery Modal
-  const [forgotModal, setForgotModal] = useState(false)
-  const [forgotEmail, setForgotEmail] = useState('')
-  const [forgotStep, setForgotStep] = useState<'request' | 'verify'>('request')
-  const [forgotSentCode, setForgotSentCode] = useState('')
-  const [forgotInputCode, setForgotInputCode] = useState('')
-  const [forgotNewPassword, setForgotNewPassword] = useState('')
-  const [forgotError, setForgotError] = useState('')
-  const [forgotNotice, setForgotNotice] = useState('')
-  const [emailNotificationBanner, setEmailNotificationBanner] = useState<{ to: string; code: string } | null>(null)
 
   // Feedback / Status
   const [errorMsg, setErrorMsg] = useState('')
   const [successMsg, setSuccessMsg] = useState('')
 
-  // Handle Standard Sign In
-  const handleSignIn = (e: React.FormEvent) => {
+  async function authenticate(e: React.FormEvent) {
     e.preventDefault()
+    if(isAuthenticating)return
     setErrorMsg('')
-    setSuccessMsg('')
-
-    if (!signInEmail.trim()) {
-      setErrorMsg('Please enter your email address.')
-      return
-    }
-    if (!signInPassword) {
-      setErrorMsg('Please enter your password.')
-      return
-    }
-
-    const users = loadRegisteredUsers()
-    const userExists = users.find(u => u.email.toLowerCase() === signInEmail.trim().toLowerCase())
-
-    if (!userExists) {
-      setErrorMsg(`No registered account found with email "${signInEmail.trim()}". Please switch to "Register" tab above to create an account or sign in with Google/GitHub.`)
-      return
-    }
-
-    const authenticated = authenticateRegisteredUser(signInEmail.trim(), signInPassword)
-    if (authenticated) {
-      setSuccessMsg('Authentication verified! Loading your spatial workspace...')
-      onSignIn(authenticated)
-    } else {
-      setErrorMsg('Incorrect password. Please verify your password or use "Forgot password?" below.')
-    }
-  }
-
-  // Handle 1st-Time User Registration
-  const handleRegister = (e: React.FormEvent) => {
-    e.preventDefault()
-    setErrorMsg('')
-    setSuccessMsg('')
-
-    if (!regName.trim()) {
-      setErrorMsg('Please enter your full name.')
-      return
-    }
-    if (!regEmail.trim()) {
-      setErrorMsg('Please enter a valid email address.')
-      return
-    }
-    if (regPassword.length < 6) {
-      setErrorMsg('Password must be at least 6 characters long.')
-      return
-    }
-    if (!regAgreed) {
-      setErrorMsg('Please accept the Terms of Service & Privacy Policy to proceed.')
-      return
-    }
-
-    if (loadRegisteredUsers().some(u => u.email.toLowerCase() === regEmail.trim().toLowerCase())) {
-      setErrorMsg('This email is already registered. Sign in to continue.')
-      return
-    }
-    const words = regName.trim().split(/\s+/)
-    const initials = words.length > 1
-      ? (words[0][0] + words[words.length - 1][0]).toUpperCase()
-      : regName.slice(0, 2).toUpperCase()
-
-    const newUser: User = {
-      id: `usr-${Date.now()}`,
-      name: regName.trim(),
-      email: regEmail.trim(),
-      role: regRole,
-      initials: initials || 'SE',
-      provider: 'email'
-    }
-
-    saveRegisteredUser(newUser, regPassword)
-    setSuccessMsg('Account registered successfully! Redirecting to workspace...')
-    onSignIn(newUser)
+    setIsAuthenticating('email')
+    try {
+      if(mode==='register'&&!regAgreed)throw Error('Please accept the terms to continue.')
+      const session=await request<Session>(mode==='signin'?'/login':'/register',
+        mode==='signin'?{email:signInEmail.trim(),password:signInPassword}:
+        {name:regName.trim(),email:regEmail.trim(),password:regPassword,role:regRole},'')
+      await onSignIn(session,mode==='signin'&&rememberMe)
+    } catch(error){
+      setErrorMsg(error instanceof Error?error.message:'Please try again.')
+    } finally {setIsAuthenticating(null)}
   }
 
   // Live Real-Time Google OAuth
@@ -141,8 +64,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
     setIsAuthenticating('google')
     try {
       const user = await triggerGoogleOAuth(regRole || 'buyer')
-      setSuccessMsg(`Authenticated as ${user.name} (${user.email})! Loading...`)
-      onSignIn(user)
+      await onSignIn(user,rememberMe)
     } catch (err: any) {
       setIsAuthenticating(null)
       setErrorMsg(err instanceof Error ? err.message : 'Google sign-in failed. Please retry.')
@@ -155,24 +77,13 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
     setIsAuthenticating('github')
     try {
       const user = await triggerGitHubOAuth(regRole)
-      setSuccessMsg(`GitHub account verified for ${user.name}. Loading...`)
-      onSignIn(user)
+      await onSignIn(user,rememberMe)
     } catch (error) {
       setIsAuthenticating(null)
       setErrorMsg(
         error instanceof Error ? error.message : 'GitHub sign-in failed. Please retry.',
       )
     }
-  }
-
-  const submitGoogleAuth = (e: React.FormEvent) => {
-    e.preventDefault()
-    setOauthError('Use the Google sign-in button to complete authorization with Google.')
-  }
-
-  const submitGitHubAuth = (e: React.FormEvent) => {
-    e.preventDefault()
-    setOauthError('GitHub sign-in requires a secure server-side OAuth callback.')
   }
 
   return (
@@ -188,7 +99,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
       position: 'relative',
       overflow: 'hidden'
     }}>
-      <div className="account-wrap"><div className="account-image"><span>3D Interior Planning Platform</span><h2>Make it yours.</h2><p>Bring in your plan, arrange the rooms and keep your designs in this browser.</p></div>
+      <div className="account-wrap"><div className="account-image"><span>3D Interior Planning Platform</span><h2>Make it yours.</h2><p>Bring in your plan, arrange the rooms and keep your designs in your private workspace.</p></div>
         {/* Right Side: Auth Form */}
         <div style={{
           flex: '1 1 55%',
@@ -223,7 +134,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
             </button>
           )}
 
-          <p className="local-warning">Demo workspace · Account information stays in this browser. Use test details only.</p>
+          <p className="local-warning">Designs are private. Only approved listings appear in Explore.</p>
           {/* Mode Switcher Tabs */}
           <div style={{
             display: 'flex',
@@ -274,7 +185,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
             <button
               type="button"
               onClick={handleGoogleClick}
-              disabled={isAuthenticating === 'google'}
+              disabled={!!isAuthenticating}
               style={{
                 flex: 1,
                 display: 'flex',
@@ -305,7 +216,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
             <button
               type="button"
               onClick={handleGitHubClick}
-              disabled={isAuthenticating === 'github'}
+              disabled={!!isAuthenticating}
               style={{
                 flex: 1,
                 display: 'flex',
@@ -367,7 +278,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
 
           {/* Mode 1: Sign In */}
           {mode === 'signin' && (
-            <form onSubmit={handleSignIn} style={{ display: 'flex', flexDirection: 'column', gap: '13px' }}>
+            <form onSubmit={authenticate} style={{ display: 'flex', flexDirection: 'column', gap: '13px' }}>
               <div>
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#cbd5e1', marginBottom: '5px' }}>
                   Email Address
@@ -397,21 +308,6 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
                   <label style={{ fontSize: '12px', fontWeight: 600, color: '#cbd5e1' }}>
                     Password
                   </label>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setForgotEmail(signInEmail.trim())
-                      setForgotStep('request')
-                      setForgotError('')
-                      setForgotNotice('')
-                      setForgotInputCode('')
-                      setForgotNewPassword('')
-                      setForgotModal(true)
-                    }}
-                    style={{ background: 'none', border: 'none', color: '#38bdf8', fontSize: '11px', cursor: 'pointer', textDecoration: 'underline' }}
-                  >
-                    Forgot password?
-                  </button>
                 </div>
                 <div style={{ position: 'relative' }}>
                   <input
@@ -465,7 +361,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
               </div>
 
               <button
-                type="submit"
+                type="submit" disabled={!!isAuthenticating}
                 style={{
                   padding: '12px',
                   background: 'linear-gradient(135deg, #3b82f6, #2563eb)',
@@ -487,7 +383,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
 
           {/* Mode 2: Register */}
           {mode === 'register' && (
-            <form onSubmit={handleRegister} style={{ display: 'flex', flexDirection: 'column', gap: '11px' }}>
+            <form onSubmit={authenticate} style={{ display: 'flex', flexDirection: 'column', gap: '11px' }}>
               <div>
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#cbd5e1', marginBottom: '4px' }}>
                   Full Name
@@ -581,7 +477,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
                     type={showPassword ? 'text' : 'password'}
                     value={regPassword}
                     onChange={e => setRegPassword(e.target.value)}
-                    placeholder="Create a secure password"
+                    placeholder="At least 8 characters"
                     required
                     style={{
                       width: '100%',
@@ -629,7 +525,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
               </div>
 
               <button
-                type="submit"
+                type="submit" disabled={!!isAuthenticating}
                 style={{
                   padding: '11px',
                   background: 'linear-gradient(135deg, #10b981, #059669)',
@@ -650,553 +546,6 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
         </div>
       </div>
 
-      {/* Interactive Real-Time Google Authorization Modal */}
-      {oauthModal === 'google' && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          background: 'rgba(0, 0, 0, 0.82)',
-          backdropFilter: 'blur(8px)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 9999,
-          padding: '16px'
-        }}>
-          <div style={{
-            width: '100%',
-            maxWidth: '450px',
-            background: '#ffffff',
-            borderRadius: '16px',
-            padding: '32px 28px',
-            boxShadow: '0 20px 40px rgba(0,0,0,0.5)',
-            color: '#202124'
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '14px' }}>
-              <svg width="40" height="40" viewBox="0 0 24 24">
-                <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.17z" />
-                <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24z" />
-                <path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.17 0 9.97 0 12s.45 3.83 1.25 5.42l4.03-3.15z" />
-                <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z" />
-              </svg>
-            </div>
-            <h2 style={{ fontSize: '20px', fontWeight: 600, textAlign: 'center', margin: '0 0 4px 0', color: '#202124' }}>
-              Sign in with Google
-            </h2>
-            <p style={{ fontSize: '13px', color: '#5f6368', textAlign: 'center', margin: '0 0 18px 0' }}>
-              to continue to <strong>3D Interior Planning Platform</strong>
-            </p>
-
-            {oauthError && (
-              <div style={{ padding: '8px 12px', background: '#fce8e6', color: '#c5221f', borderRadius: '6px', fontSize: '12px', marginBottom: '14px' }}>
-                {oauthError}
-              </div>
-            )}
-
-            <form onSubmit={submitGoogleAuth} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#3c4043', marginBottom: '6px' }}>
-                  Google Account (Email or Name)
-                </label>
-                <input
-                  type="text"
-                  autoFocus
-                  value={oauthInput}
-                  onChange={e => setOauthInput(e.target.value)}
-                  placeholder="e.g. yourname@gmail.com"
-                  required
-                  style={{
-                    width: '100%',
-                    padding: '11px 14px',
-                    border: '1.5px solid #dadce0',
-                    borderRadius: '8px',
-                    fontSize: '14px',
-                    color: '#202124',
-                    outline: 'none',
-                    boxSizing: 'border-box'
-                  }}
-                />
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#3c4043', marginBottom: '6px' }}>
-                  Select Platform Role
-                </label>
-                <select
-                  value={regRole}
-                  onChange={e => setRegRole(e.target.value as Role)}
-                  style={{
-                    width: '100%',
-                    padding: '10px 12px',
-                    border: '1.5px solid #dadce0',
-                    borderRadius: '8px',
-                    fontSize: '13px',
-                    color: '#202124',
-                    background: '#fff',
-                    outline: 'none'
-                  }}
-                >
-                  <option value="buyer">Home Buyer (3D Tours & Design Advisor)</option>
-                  <option value="builder">Builder (CAD Studio & Listings)</option>
-                  <option value="owner">Property Owner (Listing Manager)</option>
-                  <option value="admin">Administrator (Platform Control)</option>
-                </select>
-              </div>
-
-              <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
-                <button
-                  type="button"
-                  onClick={() => setOauthModal(null)}
-                  style={{
-                    flex: 1,
-                    padding: '10px',
-                    background: 'transparent',
-                    border: '1px solid #dadce0',
-                    borderRadius: '8px',
-                    fontSize: '13px',
-                    fontWeight: 600,
-                    color: '#5f6368',
-                    cursor: 'pointer'
-                  }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={oauthLoading}
-                  style={{
-                    flex: 1.5,
-                    padding: '10px',
-                    background: '#1a73e8',
-                    border: 'none',
-                    borderRadius: '8px',
-                    fontSize: '13px',
-                    fontWeight: 600,
-                    color: '#ffffff',
-                    cursor: 'pointer',
-                    boxShadow: '0 2px 6px rgba(26, 115, 232, 0.4)'
-                  }}
-                >
-                  {oauthLoading ? 'Authorizing…' : 'Authorize & Sign In'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Interactive Real-Time GitHub Authorization Modal */}
-      {oauthModal === 'github' && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          background: 'rgba(0, 0, 0, 0.85)',
-          backdropFilter: 'blur(8px)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 9999,
-          padding: '16px'
-        }}>
-          <div style={{
-            width: '100%',
-            maxWidth: '450px',
-            background: '#0d1117',
-            border: '1px solid #30363d',
-            borderRadius: '16px',
-            padding: '32px 28px',
-            boxShadow: '0 20px 40px rgba(0,0,0,0.8)',
-            color: '#c9d1d9'
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '14px' }}>
-              <svg width="44" height="44" viewBox="0 0 24 24" fill="#f0f6fc">
-                <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z" />
-              </svg>
-            </div>
-            <h2 style={{ fontSize: '20px', fontWeight: 600, textAlign: 'center', margin: '0 0 4px 0', color: '#f0f6fc' }}>
-              Authorize GitHub
-            </h2>
-            <p style={{ fontSize: '13px', color: '#8b949e', textAlign: 'center', margin: '0 0 18px 0' }}>
-              Connect your verified developer account
-            </p>
-
-            {oauthError && (
-              <div style={{ padding: '8px 12px', background: 'rgba(248, 81, 73, 0.15)', border: '1px solid rgba(248, 81, 73, 0.4)', color: '#f85149', borderRadius: '6px', fontSize: '12px', marginBottom: '14px' }}>
-                {oauthError}
-              </div>
-            )}
-
-            <form onSubmit={submitGitHubAuth} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#c9d1d9', marginBottom: '6px' }}>
-                  GitHub Username or Personal Access Token
-                </label>
-                <input
-                  type="text"
-                  autoFocus
-                  value={oauthInput}
-                  onChange={e => setOauthInput(e.target.value)}
-                  placeholder="e.g. torvalds, your-username or ghp_..."
-                  required
-                  style={{
-                    width: '100%',
-                    padding: '11px 14px',
-                    background: '#161b22',
-                    border: '1.5px solid #30363d',
-                    borderRadius: '8px',
-                    fontSize: '14px',
-                    color: '#f0f6fc',
-                    outline: 'none',
-                    boxSizing: 'border-box'
-                  }}
-                />
-              </div>
-
-              <div>
-                <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#c9d1d9', marginBottom: '6px' }}>
-                  Assign Your Platform Role
-                </label>
-                <select
-                  value={regRole}
-                  onChange={e => setRegRole(e.target.value as Role)}
-                  style={{
-                    width: '100%',
-                    padding: '10px 12px',
-                    background: '#161b22',
-                    border: '1.5px solid #30363d',
-                    borderRadius: '8px',
-                    fontSize: '13px',
-                    color: '#f0f6fc',
-                    outline: 'none'
-                  }}
-                >
-                  <option value="builder">Builder / Architect (CAD Studio & Listings)</option>
-                  <option value="buyer">Home Buyer (3D Tours & Decorator)</option>
-                  <option value="owner">Property Owner (Analytics & Marketing)</option>
-                  <option value="admin">System Admin (Full Control)</option>
-                </select>
-              </div>
-
-              <div style={{ display: 'flex', gap: '10px', marginTop: '10px' }}>
-                <button
-                  type="button"
-                  onClick={() => setOauthModal(null)}
-                  style={{
-                    flex: 1,
-                    padding: '10px',
-                    background: '#21262d',
-                    border: '1px solid #30363d',
-                    borderRadius: '8px',
-                    fontSize: '13px',
-                    fontWeight: 600,
-                    color: '#c9d1d9',
-                    cursor: 'pointer'
-                  }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={oauthLoading}
-                  style={{
-                    flex: 1.5,
-                    padding: '10px',
-                    background: '#238636',
-                    border: '1px solid rgba(240, 246, 252, 0.1)',
-                    borderRadius: '8px',
-                    fontSize: '13px',
-                    fontWeight: 600,
-                    color: '#ffffff',
-                    cursor: 'pointer',
-                    boxShadow: '0 2px 6px rgba(35, 134, 54, 0.4)'
-                  }}
-                >
-                  {oauthLoading ? 'Connecting GitHub…' : 'Authorize GitHub'}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* Live Email Notification Toast (Simulated SMTP Dispatch) */}
-      {emailNotificationBanner && (
-        <div style={{
-          position: 'fixed',
-          top: '20px',
-          right: '20px',
-          background: 'rgba(15, 23, 42, 0.95)',
-          backdropFilter: 'blur(16px)',
-          border: '1.5px solid #38bdf8',
-          borderRadius: '12px',
-          padding: '16px 20px',
-          boxShadow: '0 12px 36px rgba(0, 0, 0, 0.7)',
-          zIndex: 10001,
-          maxWidth: '380px',
-          color: '#f8fafc',
-          animation: 'fadeIn 0.3s ease'
-        }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#38bdf8', fontWeight: 700, fontSize: '13px' }}>
-              <span>📧</span> New Password Reset Email
-            </div>
-            <button
-              onClick={() => setEmailNotificationBanner(null)}
-              style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', fontSize: '14px' }}
-            >
-              ✕
-            </button>
-          </div>
-          <p style={{ margin: '0 0 6px 0', fontSize: '12px', color: '#cbd5e1' }}>
-            To: <strong style={{ color: '#fff' }}>{emailNotificationBanner.to}</strong>
-          </p>
-          <div style={{
-            background: '#1e293b',
-            border: '1px dashed #38bdf8',
-            borderRadius: '6px',
-            padding: '8px 12px',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between'
-          }}>
-            <span style={{ fontSize: '11px', color: '#94a3b8' }}>Your 6-Digit PIN:</span>
-            <span style={{ fontSize: '18px', fontWeight: 800, letterSpacing: '3px', color: '#38bdf8' }}>
-              {emailNotificationBanner.code}
-            </span>
-          </div>
-          <button
-            onClick={() => {
-              setForgotInputCode(emailNotificationBanner.code)
-              setEmailNotificationBanner(null)
-            }}
-            style={{
-              marginTop: '10px',
-              width: '100%',
-              padding: '6px',
-              background: '#0284c7',
-              color: '#fff',
-              border: 'none',
-              borderRadius: '6px',
-              fontSize: '11px',
-              fontWeight: 700,
-              cursor: 'pointer'
-            }}
-          >
-            Auto-Paste Code to Form →
-          </button>
-        </div>
-      )}
-
-      {/* Interactive Forgot Password Recovery Modal */}
-      {forgotModal && (
-        <div style={{
-          position: 'fixed',
-          top: 0,
-          left: 0,
-          right: 0,
-          bottom: 0,
-          background: 'rgba(0, 0, 0, 0.85)',
-          backdropFilter: 'blur(8px)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          zIndex: 10000,
-          padding: '16px'
-        }}>
-          <div style={{
-            width: '100%',
-            maxWidth: '440px',
-            background: '#0f172a',
-            border: '1px solid #38bdf8',
-            borderRadius: '16px',
-            padding: '30px 28px',
-            boxShadow: '0 20px 50px rgba(0,0,0,0.8)',
-            color: '#f8fafc',
-            position: 'relative'
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-              <h3 style={{ margin: 0, fontSize: '18px', fontWeight: 700, color: '#f8fafc', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span>🔐</span> Password Recovery
-              </h3>
-              <button
-                onClick={() => setForgotModal(false)}
-                style={{ background: 'none', border: 'none', color: '#94a3b8', fontSize: '18px', cursor: 'pointer' }}
-              >
-                ✕
-              </button>
-            </div>
-
-            {forgotError && (
-              <div style={{ padding: '8px 12px', background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.4)', color: '#fca5a5', borderRadius: '6px', fontSize: '12px', marginBottom: '12px' }}>
-                ⚠️ {forgotError}
-              </div>
-            )}
-
-            {forgotNotice && (
-              <div style={{ padding: '8px 12px', background: 'rgba(56, 189, 248, 0.15)', border: '1px solid rgba(56, 189, 248, 0.4)', color: '#7dd3fc', borderRadius: '6px', fontSize: '12px', marginBottom: '12px' }}>
-                ℹ️ {forgotNotice}
-              </div>
-            )}
-
-            {forgotStep === 'request' ? (
-              <form onSubmit={e => {
-                e.preventDefault()
-                setForgotError('')
-                setForgotNotice('')
-                if (!forgotEmail.trim()) {
-                  setForgotError('Please enter your email address.')
-                  return
-                }
-                const users = loadRegisteredUsers()
-                const userExists = users.some(u => u.email.toLowerCase() === forgotEmail.trim().toLowerCase())
-                if (!userExists) {
-                  setForgotError(`No registered account found with email "${forgotEmail}". Please check your email or register.`)
-                  return
-                }
-                const code = Math.floor(100000 + Math.random() * 900000).toString()
-                setForgotSentCode(code)
-                setForgotStep('verify')
-                setForgotNotice(`A 6-digit password reset verification code has been dispatched to ${forgotEmail}.`)
-                setEmailNotificationBanner({ to: forgotEmail, code })
-              }} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#cbd5e1', marginBottom: '6px' }}>
-                    Enter Your Registered Email Address
-                  </label>
-                  <input
-                    type="email"
-                    value={forgotEmail}
-                    onChange={e => setForgotEmail(e.target.value)}
-                    placeholder="your.email@example.com"
-                    required
-                    style={{
-                      width: '100%',
-                      padding: '11px 14px',
-                      background: '#1e293b',
-                      border: '1px solid #334155',
-                      borderRadius: '8px',
-                      fontSize: '13px',
-                      color: '#f8fafc',
-                      outline: 'none',
-                      boxSizing: 'border-box'
-                    }}
-                  />
-                </div>
-                <div style={{ display: 'flex', gap: '10px', marginTop: '6px' }}>
-                  <button
-                    type="button"
-                    onClick={() => setForgotModal(false)}
-                    style={{ flex: 1, padding: '10px', background: '#1e293b', border: '1px solid #334155', borderRadius: '8px', color: '#cbd5e1', fontSize: '13px', cursor: 'pointer' }}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    style={{ flex: 1.5, padding: '10px', background: '#0284c7', border: 'none', borderRadius: '8px', color: '#fff', fontSize: '13px', fontWeight: 700, cursor: 'pointer' }}
-                  >
-                    Send 6-Digit Code →
-                  </button>
-                </div>
-              </form>
-            ) : (
-              <form onSubmit={e => {
-                e.preventDefault()
-                setForgotError('')
-                if (forgotInputCode.trim() !== forgotSentCode) {
-                  setForgotError('Invalid verification code. Please enter the 6-digit code sent to your email.')
-                  return
-                }
-                if (forgotNewPassword.length < 6) {
-                  setForgotError('New password must be at least 6 characters long.')
-                  return
-                }
-                const ok = resetUserPassword(forgotEmail.trim(), forgotNewPassword)
-                if (ok) {
-                  setForgotModal(false)
-                  setEmailNotificationBanner(null)
-                  setSignInEmail(forgotEmail.trim())
-                  setSignInPassword(forgotNewPassword)
-                  setSuccessMsg(`Password successfully updated! You can now sign in with your new password.`)
-                } else {
-                  setForgotError('Failed to reset password. Please try again.')
-                }
-              }} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#cbd5e1', marginBottom: '6px' }}>
-                    Enter 6-Digit Email Code
-                  </label>
-                  <input
-                    type="text"
-                    maxLength={6}
-                    value={forgotInputCode}
-                    onChange={e => setForgotInputCode(e.target.value.trim())}
-                    placeholder="e.g. 123456"
-                    required
-                    style={{
-                      width: '100%',
-                      padding: '11px 14px',
-                      background: '#1e293b',
-                      border: '1px solid #334155',
-                      borderRadius: '8px',
-                      fontSize: '16px',
-                      fontWeight: 700,
-                      letterSpacing: '3px',
-                      color: '#38bdf8',
-                      outline: 'none',
-                      boxSizing: 'border-box'
-                    }}
-                  />
-                </div>
-                <div>
-                  <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#cbd5e1', marginBottom: '6px' }}>
-                    Enter New Password
-                  </label>
-                  <input
-                    type="password"
-                    value={forgotNewPassword}
-                    onChange={e => setForgotNewPassword(e.target.value)}
-                    placeholder="Minimum 6 characters"
-                    required
-                    style={{
-                      width: '100%',
-                      padding: '11px 14px',
-                      background: '#1e293b',
-                      border: '1px solid #334155',
-                      borderRadius: '8px',
-                      fontSize: '13px',
-                      color: '#f8fafc',
-                      outline: 'none',
-                      boxSizing: 'border-box'
-                    }}
-                  />
-                </div>
-                <div style={{ display: 'flex', gap: '10px', marginTop: '6px' }}>
-                  <button
-                    type="button"
-                    onClick={() => setForgotStep('request')}
-                    style={{ flex: 1, padding: '10px', background: '#1e293b', border: '1px solid #334155', borderRadius: '8px', color: '#cbd5e1', fontSize: '13px', cursor: 'pointer' }}
-                  >
-                    ← Back
-                  </button>
-                  <button
-                    type="submit"
-                    style={{ flex: 1.5, padding: '10px', background: '#10b981', border: 'none', borderRadius: '8px', color: '#fff', fontSize: '13px', fontWeight: 700, cursor: 'pointer' }}
-                  >
-                    Reset & Update Password
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
     </div>
   )
 }
-

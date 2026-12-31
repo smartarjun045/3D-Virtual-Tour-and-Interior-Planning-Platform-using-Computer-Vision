@@ -2,7 +2,7 @@
 
 ## Explore the 3D design studio
 
-Choose **Enter 3D home** on the homepage to sign in or register and open the editable sample. Only the landing page and account forms are available to visitors. This browser-local demo gate does not authenticate requests to the Render API. Changes to the sample stay in the current browser. Choose **Export** in the viewer to download a 1920 × 1080 JPG or a first-person walkthrough video that spends 8–10 seconds in each room. Video export uses a fixed 30 fps timeline at 1920 × 1080 with a 0.35-second transition between rooms. Keep the viewer open until the download starts. Export time depends on the device. Use a WebCodecs-capable browser over HTTPS or localhost (H.264 MP4 or VP8 WebM).
+Choose **Enter 3D home** on the homepage to sign in or register and open the editable sample. Only the landing page and account forms are available to visitors. The API checks account access and keeps edits private. See [property access and deployment](docs/property-access.md). Choose **Export** in the viewer to download a 1920 × 1080 JPG or a first-person walkthrough video that spends 8–10 seconds in each room. Video export uses a fixed 30 fps timeline at 1920 × 1080 with a 0.35-second transition between rooms. Keep the viewer open until the download starts. Export time depends on the device. Use a WebCodecs-capable browser over HTTPS or localhost (H.264 MP4 or VP8 WebM).
 
 [Living room](public/tours/living.webp) · [Bedroom](public/tours/bedroom.webp) · [Kitchen](public/tours/kitchen.webp) · [Dusk](public/tours/night.webp) · [Complete plan](public/tours/plan.webp)
 
@@ -26,13 +26,13 @@ On supported devices, **High detail** adds ambient shadows when you stop moving.
 
 [Bedroom in daylight](docs/suite.jpg) · [Kitchen](docs/kitchen.jpg) · [Phone layout](docs/portable.jpg) · [Whole-home layout](docs/all.jpg)
 
-Click an object or choose **Customize** to change a finish. Use the list to reach hidden curtains, doorways, ceilings or lights. Walk inside to see ceiling fixtures. Open the studio to add furniture, check the 2D schematic and save named designs. Drafts and saved designs stay in the current browser. **Restore design** replaces the active draft with a saved snapshot.
+Click an object or choose **Customize** to change a finish. Use the list to reach hidden curtains, doorways, ceilings or lights. Walk inside to see ceiling fixtures. Open the studio to add furniture, check the 2D schematic and save named designs. Drafts and saved designs follow your signed-in account. **Restore design** replaces the active draft with a saved snapshot.
 
 ![Bedroom at dusk](docs/twilight.jpg)
 
 ### Try an imported plan
 
-1. Run `npm install` and `npm run dev`. Use a WebGL 2 browser.
+1. Start the [workspace API](docs/property-access.md), then run `npm install` and `npm run dev`. Use a WebGL 2 browser.
 2. Open **Import plan**, choose [metric-plan.json](metric-plan.json) from the project, then select **Convert to 3D model**. Local JSON requires no API key.
 3. Choose **Walk · Bedroom**. Change the window grid, curtains or door and open the studio to furnish the rooms.
 
@@ -119,8 +119,8 @@ npm run preview
 
 ## Main Features
 
-- Buyer, builder, owner, and administrator demo profiles
-- Property marketplace and saved local browser state
+- Buyer, builder, owner, and verified administrator accounts
+- Property marketplace and private saved designs
 - Blueprint3D 2D floor-plan editing
 - Three.js 3D room tours
 - Furniture, wall, floor, save, and load workflows
@@ -210,7 +210,7 @@ Blueprint3D itself is an editor and renderer. It does not contain a trained comp
 
 ## Browser Data
 
-The prototype stores demo properties, designs, and sessions in `localStorage`. Clear the site storage in the browser to reset local demo state.
+The API stores accounts, private designs and approval snapshots. Sign out to revoke the active session.
 
 ## Technology
 

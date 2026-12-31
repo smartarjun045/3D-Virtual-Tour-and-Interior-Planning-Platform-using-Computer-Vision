@@ -1,0 +1,32 @@
+.review-tools,
+.review-list article {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 12px 0;
+}
+.review-tools button:not(.button) {
+  padding: 10px 16px;
+  color: #22443a;
+  background: #fff;
+  border: 1px solid #bdcec6;
+  border-radius: 6px;
+}
+.review-list article {
+  justify-content: space-between;
+  padding: 16px 0;
+  border-bottom: 1px solid #cfd8d2;
+}
+.review-list p {
+  color: #52635b;
+}
+.workspace-saving {
+  position: fixed;
+  inset: 0;
+  background: #13292280;
+  color: white;
+  z-index: 1200;
+  display: grid;
+  place-items: center;
+}

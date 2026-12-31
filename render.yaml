@@ -15,3 +15,11 @@ services:
         sync: false
       - key: FRONTEND_ORIGIN
         value: https://smartarjun045.github.io
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_GITHUB_ID
+        value: "135351578"
+      - key: ADMIN_GOOGLE_EMAILS
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false

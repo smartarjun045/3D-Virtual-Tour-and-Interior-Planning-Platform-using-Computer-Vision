@@ -29,3 +29,13 @@ app.add_middleware(
 )
 app.include_router(floorplan_router)
 app.include_router(github_auth_router)
+
+from workspace_api import router as workspace_router
+app.include_router(workspace_router)
+
+@app.middleware("http")
+async def private_responses(request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/api/workspace"):
+        response.headers["Cache-Control"] = "no-store"
+    return response

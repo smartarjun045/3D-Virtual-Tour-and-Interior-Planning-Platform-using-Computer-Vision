@@ -1,3 +1,4 @@
+from tempfile import TemporaryDirectory
 import os
 import unittest
 from unittest.mock import AsyncMock, Mock, patch
@@ -10,12 +11,16 @@ from main import app
 
 class TestGitHubAuth(unittest.TestCase):
     def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
         self.client = TestClient(
             app, base_url="https://testserver", follow_redirects=False
         )
         self.oauth_env = patch.dict(
             os.environ,
             {
+                "DATABASE_URL": "sqlite:///" + temp.name + "/oauth.db",
+                "RENDER": "",
                 "GITHUB_CLIENT_ID": "test-client-id",
                 "GITHUB_CLIENT_SECRET": "test-client-secret",
                 "GITHUB_REDIRECT_URI": "https://api.example.test/api/auth/github/callback",
@@ -98,7 +103,8 @@ class TestGitHubAuth(unittest.TestCase):
             )
 
         self.assertEqual(response.status_code, 200)
-        self.assertIn('"id":"gh-123"', response.text)
+        self.assertIn('"token":', response.text)
+        self.assertIn('"provider":"github"', response.text)
         self.assertIn('"email":"planner@example.test"', response.text)
         self.assertIn('"role":"owner"', response.text)
         self.assertIn("smartestate:github-auth", response.text)

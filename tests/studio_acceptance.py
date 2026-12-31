@@ -39,7 +39,8 @@ with sync_playwright() as pw:
  btn('Close')
  p.set_viewport_size({'width':1280,'height':820})
  assert p.locator('.tour-stock,.pin,a[href="#collection"]').count()==0
- from access_check import enter_home
+ from access_check import enter_home, track_drafts
+ draft=track_drafts(p)
  enter_home(p)
  btn('Catalogue')
  p.locator('.coll-grid button').first.wait_for()
@@ -54,7 +55,7 @@ with sync_playwright() as pw:
   stage,
   target_position={'x':box['width']*0.28,'y':box['height']*0.7}
  )
- p.wait_for_function("JSON.parse(localStorage.getItem('home3d:v1:guided-sample')).items.some(i=>i.name==='Potted palm')")
+ draft(lambda d:any(i['name']=='Potted palm' for i in d['items']))
  print('Drag placement passed')
  btn('Export')
  with p.expect_download() as shot:
@@ -104,24 +105,23 @@ with sync_playwright() as pw:
  p.locator('.piece select').nth(1).select_option('Single')
  p.locator('.piece .place').click()
  p.wait_for_selector('.home3d-panel')
- def draft():return p.evaluate("JSON.parse(localStorage.getItem('home3d:v1:guided-sample'))")
- p.wait_for_function("JSON.parse(localStorage.getItem('home3d:v1:guided-sample')).items.at(-1).name==='Full Bed'")
+ draft(lambda d:d['items'] and d['items'][-1]['name']=='Full Bed')
  data=draft()
  assert data['palette'][data['items'][-1]['id']]['style']=='Single'
  btn('↶ Undo')
- assert len(draft()['items'])==len(data['items'])-1
+ draft(lambda d:len(d['items'])==len(data['items'])-1)
  btn('↷ Redo')
- assert len(draft()['items'])==len(data['items'])
+ draft(lambda d:len(d['items'])==len(data['items']))
  btn('Style advisor')
  p.locator('.scheme button').filter(has_text='Japandi').first.click()
  snap('advisor')
  btn('Apply Japandi finishes')
  assert draft()['items']==data['items']
- assert draft()['palette']['wall0']['color']=='#eee2d3'
+ draft(lambda d:d['palette']['wall0']['color']=='#eee2d3')
  btn('2D plan')
  p.locator('.plan-surface select').select_option(index=1)
  p.locator('.plan-surface polygon').first.click(position={'x':35,'y':25})
- assert draft()['items'][0]['position']!=data['items'][0]['position']
+ draft(lambda d:d['items'][0]['position']!=data['items'][0]['position'])
  snap('planview')
  btn('3D tour')
  p.set_viewport_size({'width':390,'height':844})

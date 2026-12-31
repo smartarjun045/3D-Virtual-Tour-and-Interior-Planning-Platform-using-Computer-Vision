@@ -3,12 +3,15 @@ import unittest
 from fastapi.testclient import TestClient
 from unittest.mock import patch
 from main import app
+from workspace_api import current_user
 from PIL import Image
 
 
 class TestFloorplanApi(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app)
+        app.dependency_overrides[current_user] = lambda: object()
+        self.addCleanup(app.dependency_overrides.pop, current_user)
 
     def test_status_endpoint(self):
         response = self.client.get("/api/floorplan/status")

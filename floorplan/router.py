@@ -4,7 +4,8 @@ import os
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
+from workspace_api import current_user
+from fastapi import Depends, APIRouter, File, Form, HTTPException, Query, UploadFile
 from starlette.concurrency import run_in_threadpool
 from PIL import Image, UnidentifiedImageError
 import io
@@ -56,7 +57,7 @@ async def get_status():
     }
 
 
-@router.post("/analyze")
+@router.post("/analyze", dependencies=[Depends(current_user)])
 async def analyze(
     file: UploadFile = File(...),
     provider: Optional[str] = Form("auto"),

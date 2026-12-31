@@ -115,6 +115,7 @@ async def github_oauth_callback(
         not code
         or not state
         or not separator
+        or role not in {"buyer", "builder", "owner"}
         or not hmac.compare_digest(cookie_state, state)
     ):
         response = _popup_response(
@@ -210,7 +211,10 @@ async def github_oauth_callback(
         response.delete_cookie(**clear_cookie)
         return response
 
-    response = _popup_response({"profile": result}, frontend_origin)
+    from workspace_api import social_session
+    from starlette.concurrency import run_in_threadpool
+    auth = await run_in_threadpool(social_session, "github", profile_id, result["name"], email, role)
+    response = _popup_response({"profile": auth["user"], "token": auth["token"]}, frontend_origin)
     response.delete_cookie(**clear_cookie)
     return response
 

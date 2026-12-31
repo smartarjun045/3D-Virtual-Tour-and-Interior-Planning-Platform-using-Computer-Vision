@@ -34,4 +34,4 @@ Record the build commit, device, reviewer, date and defects before sign-off.
 
 ## Release limits
 
-The existing app uses local demo accounts, browser storage and sample property data. Do not use real customer credentials or sensitive floor plans. Production account authentication, authorization, persistent storage and privacy review are outstanding. Live provider recognition, server integration, load testing and physical-device performance have not been approved. Image-derived plans use approximate scaling. Review furniture clearances manually. Price and style suggestions are indicative, with no stock or fit guarantee.
+Run the [property access checks](property-access.md) against a disposable database. Verify real OAuth sign-ins and database persistence separately before production release.

@@ -34,6 +34,7 @@ interface Props {
   palette?: Palette
   onPalette?: (value: Palette, commit?: boolean) => void
   onPaletteCommit?: () => void
+  readOnly?:boolean
   walk?: boolean
 }
 
@@ -79,7 +80,7 @@ export default function ThreeFloorplannerViewer({
   palette,
   onPalette,
   onPaletteCommit,
-  walk,
+  walk,readOnly=false,
 }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const engine = useRef<ReturnType<typeof studio> | null>(null)
@@ -168,7 +169,7 @@ export default function ThreeFloorplannerViewer({
   useEffect(() => {
     if (!bp || !canvas.current) return
     try {
-      const instance = studio(canvas.current, bp, select)
+      const instance = studio(canvas.current, bp, readOnly ? () => {} : select)
       engine.current = instance
       setDetail(instance.quality(detail))
       return () => {
@@ -179,7 +180,7 @@ export default function ThreeFloorplannerViewer({
       console.error(e)
       setError(true)
     }
-  }, [bp])
+  }, [bp,readOnly])
   useEffect(() => {
     const previous = rendered.current
     if (
@@ -388,7 +389,7 @@ export default function ThreeFloorplannerViewer({
           return
         setDragActive(false)
       }}
-      onDrop={dropProduct}
+      onDrop={readOnly?undefined:dropProduct}
     >
       {immersive && (
         <button
@@ -420,7 +421,7 @@ export default function ThreeFloorplannerViewer({
               </option>
             ))}
           </select>
-          <select
+          {!readOnly && <select
             aria-label="Customize"
             value={target ? id : ''}
             onChange={(e) => {
@@ -439,7 +440,7 @@ export default function ThreeFloorplannerViewer({
                 {t.name}
               </option>
             ))}
-          </select>
+          </select>}
           <button onClick={() => setEvening(!evening)}>
             {evening ? 'Daylight' : 'Dusk'}
           </button>

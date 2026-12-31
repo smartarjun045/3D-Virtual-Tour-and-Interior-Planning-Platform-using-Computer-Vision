@@ -1,11 +1,27 @@
 """Checks for the public landing page and authenticated navigation."""
-import os
+import os, uuid
 from playwright.sync_api import sync_playwright
 
 
+def track_drafts(page):
+    drafts = []
+    def capture(response):
+        if response.ok and response.url.endswith('/api/workspace/properties/guided-sample/draft'):
+            drafts.append(response.request.post_data_json)
+    page.on('response', capture)
+    def wait(predicate=lambda d: True):
+        for _ in range(300):
+            if drafts and predicate(drafts[-1]):
+                return drafts[-1]
+            page.wait_for_timeout(50)
+        raise AssertionError('Expected private draft was not saved')
+    return wait
+
 def enter_home(page):
     page.locator('.tour-go').click()
-    page.locator('form input[type=email]').fill('buyer@smartestate.io')
+    page.get_by_role('button', name='Register', exact=True).click()
+    page.locator('form input[type=text]').fill('Sample Buyer')
+    page.locator('form input[type=email]').fill(uuid.uuid4().hex+'@example.test')
     assert not page.locator('.demo-space, .home3d').count()
     page.locator('form input[type=password]').fill('Password@123')
     page.locator('form button[type=submit]').click()
@@ -15,6 +31,7 @@ def enter_home(page):
 if __name__ == '__main__':
     with sync_playwright() as pw:
         browser = pw.chromium.launch(executable_path=os.getenv('CHROMIUM'), args=["--disable-webgl"])
+        email = uuid.uuid4().hex+'@example.test'
         page = browser.new_context(viewport={'width': 390, 'height': 844}).new_page()
         page.set_default_timeout(120000)
         errors = []
@@ -34,16 +51,16 @@ if __name__ == '__main__':
         page.locator('.import-plan').click()
         page.get_by_role('button', name='Register', exact=True).click()
         page.locator('form input[type=text]').fill('Test Planner')
-        page.locator('form input[type=email]').fill('planner@example.test')
+        page.locator('form input[type=email]').fill(email)
         page.locator('form input[type=password]').fill('StudioTest123')
         page.locator('form button[type=submit]').click()
         page.locator('.floorplan-importer').wait_for()
         page.locator('button.mobile-exit').click()
         page.locator('.tour-go').click()
-        page.locator('form input[type=email]').fill('planner@example.test')
+        page.locator('form input[type=email]').fill(email)
         page.locator('form input[type=password]').fill('Incorrect')
         page.locator('form button[type=submit]').click()
-        page.get_by_text('Incorrect password',exact=False).wait_for()
+        page.get_by_text('Incorrect email or password',exact=False).wait_for()
         assert not page.locator('.demo-space').count()
         page.locator('form input[type=password]').fill('StudioTest123')
         page.locator('form button[type=submit]').click()
@@ -51,7 +68,7 @@ if __name__ == '__main__':
         print('Registration, import return, logout, invalid and valid login passed')
         other = page.context.new_page()
         other.goto(page.url)
-        other.evaluate("localStorage.removeItem('smartestate-session-v1')")
+        other.evaluate("localStorage.removeItem('planner-session-v2')")
         page.locator('.tour-go').wait_for()
         assert not page.locator('.demo-space').count()
         assert not errors, errors

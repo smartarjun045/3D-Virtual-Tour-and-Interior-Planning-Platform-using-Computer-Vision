@@ -1,3 +1,4 @@
+import { currentToken } from './workspace'
 import type { ThreeDFloorplannerBlueprint } from './geminiService'
 import { API_BASE_URL, apiUrl } from './api'
 
@@ -211,6 +212,7 @@ export async function recognizeFloorPlanWithAi(
     formData.append('file', file)
     formData.append('provider', provider)
     const response = await fetch(apiUrl('/api/floorplan/analyze'), {
+      headers: { Authorization: 'Bearer ' + currentToken() },
       method: 'POST',
       body: formData,
     })
