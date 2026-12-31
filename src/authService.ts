@@ -2,12 +2,11 @@ import type { Role, User } from './types'
 import { saveRegisteredUser } from './data'
 
 export const GOOGLE_CLIENT_ID =
-  (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_GOOGLE_CLIENT_ID) ||
-  'YOUR_GOOGLE_CLIENT_ID'
+  import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() || ''
 
 export const GITHUB_CLIENT_ID =
   (typeof import.meta !== 'undefined' && (import.meta as any).env?.VITE_GITHUB_CLIENT_ID) ||
-  'YOUR_GITHUB_CLIENT_ID'
+  'Ov23liDvGlnP2Pq9aSdj'
 
 export interface OAuthProfile {
   id: string
@@ -62,117 +61,55 @@ export function parseJwtPayload(token: string): any {
  */
 export async function triggerGoogleOAuth(selectedRole: Role = 'buyer'): Promise<User> {
   return new Promise((resolve, reject) => {
-    // 1. If Google GIS OAuth2 token client is available
-    if (typeof window !== 'undefined' && window.google?.accounts?.oauth2) {
-      try {
-        const client = window.google.accounts.oauth2.initTokenClient({
-          client_id: GOOGLE_CLIENT_ID,
-          scope: 'email profile openid',
-          callback: async (tokenResponse: any) => {
-            if (tokenResponse.error) {
-              reject(new Error(tokenResponse.error_description || tokenResponse.error))
-              return
-            }
-            try {
-              // Fetch user info from Google API
-              const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-                headers: { Authorization: `Bearer ${tokenResponse.access_token}` }
-              })
-              const info = await res.json()
-              const name = info.name || info.given_name || 'Google User'
-              const initials = name.split(' ').map((w: string) => w[0]?.toUpperCase() || '').join('').slice(0, 2) || 'GU'
-              const user: User = {
-                id: `goog-${info.sub || Date.now()}`,
-                name,
-                email: info.email,
-                role: selectedRole,
-                initials,
-                avatar: info.picture,
-                provider: 'google'
-              }
-              saveRegisteredUser(user)
-              resolve(user)
-            } catch (err: any) {
-              reject(new Error('Failed to retrieve Google profile: ' + err.message))
-            }
-          }
-        })
-        client.requestAccessToken()
-        return
-      } catch (err) {
-        console.warn('GIS Token client init issue, falling back to popup:', err)
-      }
+    if (!GOOGLE_CLIENT_ID) {
+      reject(new Error('Google sign-in is not configured. Set VITE_GOOGLE_CLIENT_ID and rebuild the app.'))
+      return
     }
-
-    // 2. Direct Google OAuth 2.0 Web Popup
-    const redirectUri = window.location.origin
-    const scope = encodeURIComponent('email profile openid')
-    const authUrl = `https://accounts.google.com/o/oauth2/v2/auth?client_id=${encodeURIComponent(
-      GOOGLE_CLIENT_ID
-    )}&redirect_uri=${encodeURIComponent(
-      redirectUri
-    )}&response_type=token&scope=${scope}&prompt=select_account`
-
-    const width = 500
-    const height = 620
-    const left = window.screenX + (window.outerWidth - width) / 2
-    const top = window.screenY + (window.outerHeight - height) / 2
-    const popup = window.open(
-      authUrl,
-      'google_oauth_popup',
-      `width=${width},height=${height},left=${left},top=${top},status=no,resizable=yes`
-    )
-
-    if (!popup) {
-      reject(new Error('Popup was blocked by browser. Please allow popups for this site.'))
+    if (typeof window === 'undefined' || !window.google?.accounts?.oauth2) {
+      reject(new Error('Google Identity Services did not load. Check your connection or browser settings and retry.'))
       return
     }
 
-    // Poll popup URL for hash response with access_token or token
-    const timer = setInterval(() => {
-      try {
-        if (popup.closed) {
-          clearInterval(timer)
-          reject(new Error('Google authorization window closed.'))
-          return
-        }
-        if (popup.location && popup.location.origin === window.location.origin) {
-          const hash = popup.location.hash
-          if (hash) {
-            clearInterval(timer)
-            popup.close()
-            const params = new URLSearchParams(hash.substring(1))
-            const accessToken = params.get('access_token')
-            if (accessToken) {
-              fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
-                headers: { Authorization: `Bearer ${accessToken}` }
-              })
-                .then(r => r.json())
-                .then(info => {
-                  const name = info.name || info.given_name || 'Google User'
-                  const initials = name.split(' ').map((w: string) => w[0]?.toUpperCase() || '').join('').slice(0, 2) || 'GU'
-                  const user: User = {
-                    id: `goog-${info.sub || Date.now()}`,
-                    name,
-                    email: info.email,
-                    role: selectedRole,
-                    initials,
-                    avatar: info.picture,
-                    provider: 'google'
-                  }
-                  saveRegisteredUser(user)
-                  resolve(user)
-                })
-                .catch(reject)
-            } else {
-              reject(new Error('No access token returned from Google.'))
+    try {
+      const client = window.google.accounts.oauth2.initTokenClient({
+        client_id: GOOGLE_CLIENT_ID,
+        scope: 'email profile openid',
+        callback: async (tokenResponse: any) => {
+          if (tokenResponse.error) {
+            reject(new Error(tokenResponse.error_description || tokenResponse.error))
+            return
+          }
+          try {
+            const response = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+              headers: { Authorization: `Bearer ${tokenResponse.access_token}` }
+            })
+            if (!response.ok) throw new Error(`Google profile request failed (${response.status}).`)
+            const info = await response.json()
+            if (typeof info.sub !== 'string' || typeof info.email !== 'string') {
+              throw new Error('Google did not return a valid account profile.')
             }
+            const name = info.name || info.given_name || 'Google User'
+            const initials = name.split(' ').map((w: string) => w[0]?.toUpperCase() || '').join('').slice(0, 2) || 'GU'
+            const user: User = {
+              id: `goog-${info.sub}`,
+              name,
+              email: info.email,
+              role: selectedRole,
+              initials,
+              avatar: info.picture,
+              provider: 'google'
+            }
+            saveRegisteredUser(user)
+            resolve(user)
+          } catch (error) {
+            reject(new Error(`Failed to retrieve Google profile: ${error instanceof Error ? error.message : 'Unknown error'}`))
           }
         }
-      } catch {
-        // Cross-origin access expected until redirect back to origin
-      }
-    }, 500)
+      })
+      client.requestAccessToken()
+    } catch (error) {
+      reject(error instanceof Error ? error : new Error('Google sign-in could not be started.'))
+    }
   })
 }
 
@@ -232,31 +169,6 @@ export function openGitHubOAuthPopup(selectedRole: Role = 'builder'): Window | n
     'github_oauth_popup',
     `width=${width},height=${height},left=${left},top=${top},status=no,resizable=yes`
   )
-}
-
-/**
- * Authorize Google User with real email and name
- */
-export function createGoogleOAuthUser(emailOrName: string, selectedRole: Role = 'buyer'): User {
-  const clean = emailOrName.trim()
-  const isEmail = clean.includes('@')
-  const email = isEmail ? clean : `${clean.toLowerCase().replace(/\s+/g, '.')}@gmail.com`
-  const rawName = isEmail ? clean.split('@')[0].replace(/[._-]/g, ' ') : clean
-  const name = rawName.charAt(0).toUpperCase() + rawName.slice(1)
-  const initials = name.split(' ').map(w => w[0]?.toUpperCase() || '').join('').slice(0, 2) || 'G'
-
-  const user: User = {
-    id: `goog-${Date.now()}`,
-    name,
-    email,
-    role: selectedRole,
-    initials,
-    avatar: `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=4285F4&color=fff&size=128`,
-    provider: 'google'
-  }
-
-  saveRegisteredUser(user)
-  return user
 }
 
 /**

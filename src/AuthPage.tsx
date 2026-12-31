@@ -3,11 +3,8 @@ import type { Role, User } from './types'
 import { authenticateRegisteredUser, loadRegisteredUsers, saveRegisteredUser, resetUserPassword } from './data'
 import {
   createGitHubOAuthUser,
-  createGoogleOAuthUser,
   triggerGoogleOAuth,
   openGitHubOAuthPopup,
-  GOOGLE_CLIENT_ID,
-  GITHUB_CLIENT_ID
 } from './authService'
 
 interface AuthProps {
@@ -138,11 +135,8 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
       setSuccessMsg(`Authenticated as ${user.name} (${user.email})! Loading...`)
       setTimeout(() => onSignIn(user), 500)
     } catch (err: any) {
-      console.warn('Google direct popup exception, launching verification prompt:', err)
       setIsAuthenticating(null)
-      setOauthModal('google')
-      setOauthInput(signInEmail || 'smartarjun045@gmail.com')
-      setOauthError('')
+      setErrorMsg(err instanceof Error ? err.message : 'Google sign-in failed. Please retry.')
     }
   }
 
@@ -163,24 +157,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
   // Submit Real-Time Google Authorization Modal
   const submitGoogleAuth = (e: React.FormEvent) => {
     e.preventDefault()
-    setOauthError('')
-    if (!oauthInput.trim()) {
-      setOauthError('Please enter your Google account email or username.')
-      return
-    }
-    setOauthLoading(true)
-    setTimeout(() => {
-      try {
-        const user = createGoogleOAuthUser(oauthInput.trim(), regRole || 'buyer')
-        setOauthLoading(false)
-        setOauthModal(null)
-        setSuccessMsg(`Google session authorized for ${user.email}!`)
-        setTimeout(() => onSignIn(user), 400)
-      } catch (err: any) {
-        setOauthLoading(false)
-        setOauthError(err.message || 'Failed to authorize with Google.')
-      }
-    }, 500)
+    setOauthError('Google sign-in must be completed through Google. Check the OAuth client configuration and try again.')
   }
 
   // Submit Real-Time GitHub Authorization Modal
@@ -511,43 +488,6 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
                 Sign In to Workspace →
               </button>
 
-              {/* Verified Platform User Accounts Quick-Fill Box */}
-              <div style={{
-                marginTop: '10px',
-                padding: '10px 12px',
-                background: 'rgba(30, 41, 59, 0.65)',
-                borderRadius: '8px',
-                border: '1px solid #334155',
-                fontSize: '11px',
-                color: '#94a3b8'
-              }}>
-                <div style={{ fontWeight: 700, color: '#38bdf8', marginBottom: '5px', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                  <span>🔑</span> Local demo accounts
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                  <span><strong>Admin & Builder:</strong> <span style={{ color: '#f8fafc' }}>smartarjun045@gmail.com</span></span>
-                  <button
-                    type="button"
-                    onClick={() => { setSignInEmail('smartarjun045@gmail.com'); setSignInPassword('Password@123'); }}
-                    style={{ background: '#3b82f6', color: '#ffffff', border: 'none', borderRadius: '4px', padding: '2px 8px', fontSize: '10px', fontWeight: 600, cursor: 'pointer' }}
-                  >
-                    Use
-                  </button>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
-                  <span><strong>Buyer & Tour:</strong> <span style={{ color: '#f8fafc' }}>buyer@smartestate.io</span></span>
-                  <button
-                    type="button"
-                    onClick={() => { setSignInEmail('buyer@smartestate.io'); setSignInPassword('Password@123'); }}
-                    style={{ background: '#3b82f6', color: '#ffffff', border: 'none', borderRadius: '4px', padding: '2px 8px', fontSize: '10px', fontWeight: 600, cursor: 'pointer' }}
-                  >
-                    Use
-                  </button>
-                </div>
-                <div style={{ color: '#64748b', fontSize: '10px', marginTop: '2px' }}>
-                  Demo password: <strong style={{ color: '#cbd5e1' }}>Password@123</strong>
-                </div>
-              </div>
             </form>
           )}
 

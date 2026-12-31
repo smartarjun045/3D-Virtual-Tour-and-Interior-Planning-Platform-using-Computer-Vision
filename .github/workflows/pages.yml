@@ -29,6 +29,8 @@ jobs:
         run: npm ci
       - name: Build for GitHub Pages
         run: npm run build -- --mode github-pages
+        env:
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.VITE_GOOGLE_CLIENT_ID }}
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:

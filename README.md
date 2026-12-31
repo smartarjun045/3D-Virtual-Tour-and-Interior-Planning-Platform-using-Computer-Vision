@@ -46,6 +46,8 @@ The GitHub Actions workflow builds and deploys the production site to the reposi
 
 GitHub Pages hosts only the frontend. Floor-plan recognition and model-metrics API requests require a separately deployed backend; configure a reachable API service before using those features on the deployed site.
 
+Google sign-in requires a Google OAuth **Web application** client ID. Add `https://smartarjun045.github.io` and `http://localhost:3000` as authorized JavaScript origins in Google Cloud Console. Set `VITE_GOOGLE_CLIENT_ID` in the local `.env` and as a GitHub Actions repository variable with the same name, then rebuild/redeploy. This client ID is public browser configuration; never put a client secret in frontend variables.
+
 ### Recovery
 
 The version before the 4K studio is on [recovery/before-4k-studio-20261231](https://github.com/smartarjun045/3D-Virtual-Tour-and-Interior-Planning-Platform-using-Computer-Vision/tree/recovery/before-4k-studio-20261231) at `d31cc1e`.
