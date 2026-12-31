@@ -1,0 +1,421 @@
+.residence {
+  --pad: 4.5vw;
+  background: #fff;
+  color: #181b1e;
+  font:
+    14px/1.4 Arial,
+    sans-serif;
+}
+.residence button,
+.residence a {
+  background: none;
+  color: inherit;
+  text-decoration: none;
+  padding: 0;
+  font-weight: 600;
+}
+.residence :is(h1, h2, h3, p) {
+  margin: 0;
+}
+.residence .solid,
+.residence .tour-go {
+  padding: 14px 21px;
+  background: #191b1d;
+  color: white;
+  border-radius: 4px;
+}
+.residence .solid:hover,
+.residence .tour-go:hover {
+  background: #a23b10;
+}
+.mast,
+.mast nav,
+.tour-stock-heading,
+.residence footer,
+.room-filter,
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 25px;
+}
+.mast {
+  padding: 0 var(--pad);
+  height: 76px;
+}
+.mast nav {
+  margin: auto;
+  gap: 36px;
+}
+.mast a:hover,
+.residence .wordmark svg {
+  color: #d34913;
+}
+.scene {
+  position: relative;
+  height: clamp(495px, calc(100svh - 190px), 58vw);
+  overflow: hidden;
+  container-type: size;
+  background: #272624;
+  color: white;
+}
+.scene > img,
+.scene:after {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.scene:after {
+  content: '';
+  pointer-events: none;
+  background:
+    linear-gradient(0deg, #0c0b0ad9, transparent 46%),
+    linear-gradient(50deg, #100e0977, transparent 46%);
+}
+.scene-plan > img {
+  object-fit: contain;
+  background: #eae7df;
+}
+.scene .pin,
+.scene .uhd,
+.room-label,
+.stepper {
+  position: absolute;
+  z-index: 1;
+}
+.scene .pin {
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  background: white;
+  color: #171717;
+  box-shadow:
+    0 0 0 6px #ffffff4d,
+    0 2px 12px #0004;
+  font: 24px Arial;
+}
+.pin span {
+  position: absolute;
+  bottom: 130%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 10px;
+  background: #181818;
+  color: white;
+  font: 14px Arial;
+  white-space: nowrap;
+  display: none;
+}
+.pin:is(:hover, :focus-visible) span {
+  display: block;
+}
+.scene .uhd {
+  top: 26px;
+  right: var(--pad);
+  background: #151515aa;
+  padding: 10px 14px;
+  border: 1px solid #ffffff73;
+  border-radius: 4px;
+}
+.room-label {
+  bottom: 6%;
+  left: var(--pad);
+}
+.room-label small {
+  text-transform: uppercase;
+  letter-spacing: 2px;
+  font-size: 11px;
+  font-weight: bold;
+  text-shadow: 0 1px 5px black;
+}
+.room-label h1 {
+  font: bold clamp(44px, 6vw, 98px)/1.1 Arial;
+  letter-spacing: -0.06em;
+  margin: 6px 0 22px;
+}
+.residence .tour-go {
+  background: #d6440b;
+}
+.tour-go span {
+  margin-left: 16px;
+}
+.room-label .import-plan {
+  margin-left: 24px;
+}
+.stepper {
+  bottom: 6%;
+  right: var(--pad);
+  gap: 10px;
+}
+.stepper button {
+  border: 1px solid #fffa;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  font-size: 22px;
+}
+.stepper button:hover {
+  background: white;
+  color: black;
+}
+.room-reel {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  padding: 0 var(--pad);
+  border-bottom: 1px solid #ddd;
+}
+.room-reel button {
+  display: flex;
+  gap: 14px;
+  height: 106px;
+  align-items: center;
+  text-align: left;
+  border-top: 4px solid transparent;
+}
+.room-reel button[aria-pressed='true'],
+.room-reel button:hover {
+  border-color: #d6440b;
+}
+.room-reel img {
+  width: 40%;
+  height: 58px;
+  object-fit: cover;
+}
+.room-reel small {
+  display: block;
+  color: #757575;
+  margin-bottom: 4px;
+  font: 12px monospace;
+}
+.tour-stock,
+.guide,
+.residence footer,
+.residence .analysis {
+  padding: 48px var(--pad);
+}
+.tour-stock-heading,
+.residence footer {
+  justify-content: space-between;
+}
+.residence h2 {
+  font: bold clamp(32px, 3.6vw, 64px)/1.08 Arial;
+  letter-spacing: -0.055em;
+}
+.room-filter {
+  border-bottom: 1px solid #ddd;
+  margin: 18px 0;
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.room-filter button {
+  padding: 14px 0;
+  border-bottom: 3px solid transparent;
+}
+.room-filter button[aria-pressed='true'],
+.room-filter button:hover {
+  color: #ae3809;
+  border-color: currentColor;
+}
+.tour-stock p,
+.tour-stock-grid small,
+.guide p {
+  color: #545557;
+}
+.tour-stock-grid,
+.guide > div {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 30px 20px;
+  margin-top: 20px;
+}
+.tour-stock-grid button {
+  text-align: left;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 10px 4px;
+}
+.tour-stock-grid button > div {
+  grid-column: 1/-1;
+  aspect-ratio: 10/7;
+  background-color: #efede6;
+  text-align: right;
+}
+.tour-stock-grid span {
+  display: inline-block;
+  text-align: center;
+  border-radius: 50%;
+  width: 32px;
+  line-height: 32px;
+  font-size: 19px;
+  margin: 10px;
+  background: white;
+}
+.tour-stock-grid button:hover span {
+  color: white;
+  background: #d6440b;
+}
+.tour-stock-grid small {
+  font-size: 13px;
+  font-weight: 400;
+}
+.guide {
+  background: #f5f4f1;
+}
+.guide > div {
+  grid-template-columns: repeat(3, 1fr);
+  margin: 32px 0;
+}
+.guide article {
+  border-top: 1px solid #bbb;
+  padding: 16px 0;
+}
+.guide h3 {
+  margin: 12px 0;
+}
+.residence footer {
+  border-top: 1px solid #ccc;
+}
+@media (max-width: 950px) {
+  .mast nav {
+    gap: 16px;
+  }
+  .mast {
+    gap: 14px;
+  }
+  .room-reel button {
+    flex-direction: column;
+    justify-content: center;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .room-reel small {
+    display: none;
+  }
+  .room-reel img {
+    width: 88%;
+  }
+  .tour-stock-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .mast {
+    flex-wrap: wrap;
+    height: auto;
+    padding-block: 12px;
+    gap: 12px;
+    font-size: 12px;
+  }
+  .mast .wordmark {
+    margin-right: auto;
+    font-size: 17px;
+    gap: 5px;
+  }
+  .mast svg {
+    width: 26px;
+    height: 28px;
+  }
+  .mast nav {
+    order: 1;
+    width: 100%;
+    justify-content: space-between;
+    padding: 6px 0 2px;
+  }
+  .mast .solid {
+    padding: 10px;
+  }
+  .scene {
+    height: clamp(460px, 65svh, 570px);
+  }
+  .stepper {
+    top: 16px;
+    bottom: auto;
+    left: var(--pad);
+    right: auto;
+  }
+  .stepper button {
+    width: 40px;
+    height: 40px;
+    background: #0006;
+  }
+  .scene .uhd {
+    top: 16px;
+    font-size: 12px;
+  }
+  .room-label {
+    bottom: 22px;
+    font-size: 12px;
+  }
+  .room-label h1 {
+    font-size: clamp(33px, 10vw, 48px);
+    margin-bottom: 14px;
+  }
+  .room-label .import-plan {
+    margin-left: 12px;
+  }
+  .residence .tour-go {
+    padding: 13px;
+  }
+  .scene .pin {
+    width: 28px;
+    height: 28px;
+    font-size: 20px;
+  }
+  .room-reel {
+    padding: 0;
+    grid-auto-rows: auto;
+  }
+  .room-reel button {
+    font-size: 11px;
+    text-align: center;
+    justify-content: start;
+    padding-top: 10px;
+  }
+  .room-reel img {
+    height: 42px;
+  }
+  .tour-stock-grid {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 20px 10px;
+  }
+  .tour-stock-grid button {
+    display: block;
+    font-size: 13px;
+  }
+  .tour-stock-grid strong {
+    display: block;
+    margin-top: 6px;
+  }
+  .tour-stock-grid span {
+    margin: 4px;
+    font-size: 14px;
+    width: 22px;
+    line-height: 22px;
+  }
+  .room-filter {
+    gap: 0 16px;
+    font-size: 12px;
+  }
+  .tour-stock-heading,
+  .residence footer {
+    flex-direction: column;
+    align-items: start;
+    gap: 14px;
+  }
+  .guide > div {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+  .tour-stock,
+  .guide {
+    padding-block: 30px;
+  }
+}
+@container (aspect-ratio < 1/1) {
+  :is(.scene-night, .scene-bedroom) .pin:last-of-type {
+    display: none;
+  }
+}

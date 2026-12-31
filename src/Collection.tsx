@@ -47,14 +47,14 @@ export function Collection({
   const [index, setIndex] = useState(initialProduct ?? -1)
   const [style, setStyle] = useState(theme)
   const [budget, setBudget] = useState(0)
-  const [dest, setDest] = useState(0)
+  const [dest, setDest] = useState(() => itemRoom(list[index]))
   const [finish, edit] = useState<Finish>({})
   const advisor = mode === 'advisor'
   const item = list[index]
   const roomNames = ['living', 'master', 'guest', 'bathroom', 'kitchen']
   const labels = ['Living', 'Bedroom', 'Guest', 'Bath', 'Kitchen']
-  function open(i: number) {
-    const product = list[i]
+  function itemRoom(product?: CatalogItemDef) {
+    if (!product) return 0
     const matcher = {
       master: /bed|master|primary/,
       guest: /guest/,
@@ -62,14 +62,16 @@ export function Collection({
       bathroom: /bath|powder/,
       kitchen: /kitchen|dining/,
     }[product.targetRoom]
-    setDest(
-      Math.max(
-        0,
-        rooms.findIndex((r) =>
-          matcher.test((r.name + ' ' + r.type).toLowerCase()),
-        ),
+    return Math.max(
+      0,
+      rooms.findIndex((r) =>
+        matcher.test((r.name + ' ' + r.type).toLowerCase()),
       ),
     )
+  }
+  function open(i: number) {
+    const product = list[i]
+    setDest(itemRoom(product))
     edit(advisor ? finishFor(style, product.category) : {})
     setIndex(i)
   }
