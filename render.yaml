@@ -2,6 +2,7 @@ services:
   - type: web
     name: smartestate-floorplan-api
     runtime: python
+    plan: free
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/floorplan/status
@@ -12,11 +13,5 @@ services:
         sync: false
       - key: OPENAI_API_KEY
         sync: false
-      - key: GITHUB_CLIENT_ID
-        sync: false
-      - key: GITHUB_CLIENT_SECRET
-        sync: false
-      - key: GITHUB_REDIRECT_URI
-        value: https://smartestate-floorplan-api.onrender.com/api/auth/github/callback
       - key: FRONTEND_ORIGIN
         value: https://smartarjun045.github.io
