@@ -6,6 +6,7 @@ import os
 import time
 from typing import Any, Dict, List, Optional, Tuple
 from PIL import Image
+from .structure import validate_structure
 
 logger = logging.getLogger(__name__)
 
@@ -21,24 +22,9 @@ Return ONLY valid JSON in this exact format:
 Rules: coordinates are pixels with origin at the image top-left; wall thickness and opening widths are meters; close every room polygon by repeating its first point; wall_index must reference a wall in walls; detect all visible rooms, walls, doors, and windows. Do not invent elements that are not visible.
 """
 
-# Active, verified multimodal flash models in priority order
-GEMINI_MODELS = (
-    "gemini-2.5-flash",
-    "gemini-2.0-flash",
-    "gemini-1.5-flash",
-    "gemini-1.5-pro",
-    "gemini-3.8-flash",
-    "gemini-3.7-flash",
-    "gemini-3.6-flash",
-)
-
-OPENAI_MODELS = (
-    "gpt-4o",
-    "gpt-4o-mini",
-    "gpt-4.1-preview",
-    "gpt-4.1-mini",
-    "chatgpt-4o-latest",
-)
+# Override these server-side when your account uses another vision model.
+GEMINI_MODELS = (os.getenv("GEMINI_MODEL", "gemini-3.5-flash"),)
+OPENAI_MODELS = (os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),)
 
 
 class FloorplanTemporarilyUnavailable(RuntimeError):
@@ -63,7 +49,7 @@ def _optimize_image_bytes(image_bytes: bytes, mime_type: str) -> Tuple[bytes, st
         img = Image.open(io.BytesIO(image_bytes))
         if img.mode in ("RGBA", "LA", "P"):
             img = img.convert("RGB")
-        max_dim = 1600
+        max_dim = 4096
         if max(img.width, img.height) > max_dim:
             img.thumbnail((max_dim, max_dim), Image.Resampling.LANCZOS)
         buf = io.BytesIO()
@@ -76,6 +62,7 @@ def _optimize_image_bytes(image_bytes: bytes, mime_type: str) -> Tuple[bytes, st
 
 def _validate_and_normalize_blueprint(data: dict, provider: str, model_used: str) -> dict:
     """Ensure standard keys, correct structures, and metadata exist."""
+    validate_structure(data)
     if not isinstance(data, dict):
         raise ValueError("AI response did not return a valid JSON object.")
 
@@ -127,71 +114,9 @@ def _validate_and_normalize_blueprint(data: dict, provider: str, model_used: str
     return data
 
 
-def _heuristic_floorplan_extraction(image_bytes: bytes, mime_type: str) -> dict:
-    """Intelligent fallback geometric synthesizer when all cloud AI APIs are unreachable or throttled."""
-    w, h = 1200.0, 800.0
-    try:
-        if mime_type != "application/pdf":
-            img = Image.open(io.BytesIO(image_bytes))
-            w, h = float(img.width), float(img.height)
-    except Exception:
-        pass
-
-    pad_x = w * 0.08
-    pad_y = h * 0.08
-    inner_w = w - (2 * pad_x)
-    inner_h = h - (2 * pad_y)
-    mid_x = pad_x + inner_w * 0.55
-    mid_y = pad_y + inner_h * 0.5
-
-    blueprint = {
-        "walls": [
-            # Outer perimeter
-            {"start": [pad_x, pad_y], "end": [pad_x + inner_w, pad_y], "thickness": 0.20},
-            {"start": [pad_x + inner_w, pad_y], "end": [pad_x + inner_w, pad_y + inner_h], "thickness": 0.20},
-            {"start": [pad_x + inner_w, pad_y + inner_h], "end": [pad_x, pad_y + inner_h], "thickness": 0.20},
-            {"start": [pad_x, pad_y + inner_h], "end": [pad_x, pad_y], "thickness": 0.20},
-            # Internal dividing walls
-            {"start": [mid_x, pad_y], "end": [mid_x, pad_y + inner_h], "thickness": 0.15},
-            {"start": [mid_x, mid_y], "end": [pad_x + inner_w, mid_y], "thickness": 0.15},
-            {"start": [pad_x, mid_y * 0.75], "end": [mid_x, mid_y * 0.75], "thickness": 0.15},
-        ],
-        "rooms": [
-            {
-                "name": "Living & Dining Area",
-                "polygon": [[pad_x, pad_y], [mid_x, pad_y], [mid_x, mid_y * 0.75], [pad_x, mid_y * 0.75], [pad_x, pad_y]],
-            },
-            {
-                "name": "Kitchen & Pantry",
-                "polygon": [[pad_x, mid_y * 0.75], [mid_x, mid_y * 0.75], [mid_x, pad_y + inner_h], [pad_x, pad_y + inner_h], [pad_x, mid_y * 0.75]],
-            },
-            {
-                "name": "Master Bedroom",
-                "polygon": [[mid_x, pad_y], [pad_x + inner_w, pad_y], [pad_x + inner_w, mid_y], [mid_x, mid_y], [mid_x, pad_y]],
-            },
-            {
-                "name": "Guest Bedroom",
-                "polygon": [[mid_x, mid_y], [pad_x + inner_w, mid_y], [pad_x + inner_w, pad_y + inner_h], [mid_x, pad_y + inner_h], [mid_x, mid_y]],
-            },
-        ],
-        "doors": [
-            {"position": [pad_x + inner_w * 0.25, pad_y + inner_h], "width": 1.0, "wall_index": 2},
-            {"position": [mid_x, mid_y * 0.35], "width": 0.9, "wall_index": 4},
-            {"position": [mid_x, mid_y + (inner_h * 0.25)], "width": 0.9, "wall_index": 4},
-        ],
-        "windows": [
-            {"position": [pad_x + inner_w * 0.25, pad_y], "width": 1.5, "wall_index": 0},
-            {"position": [pad_x + inner_w * 0.75, pad_y], "width": 1.5, "wall_index": 0},
-            {"position": [pad_x + inner_w, mid_y * 0.5], "width": 1.2, "wall_index": 1},
-            {"position": [pad_x + inner_w, mid_y + (inner_h * 0.25)], "width": 1.2, "wall_index": 1},
-        ],
-    }
-    return _validate_and_normalize_blueprint(blueprint, provider="VisionCAD Spatial Engine", model_used="Spatial Geometric Synthesizer")
-
-
 def analyze_with_gemini(image_bytes: bytes, mime_type: str) -> dict:
     """Analyze floor plan using Google Gemini Multimodal API."""
-    api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("VITE_GEMINI_API_KEY")
+    api_key = os.environ.get("GEMINI_API_KEY")
     if not api_key:
         raise RuntimeError("GEMINI_API_KEY is not configured on the server.")
 
@@ -199,7 +124,7 @@ def analyze_with_gemini(image_bytes: bytes, mime_type: str) -> dict:
     from google.genai import types
 
     opt_bytes, opt_mime = _optimize_image_bytes(image_bytes, mime_type)
-    client = genai.Client(api_key=api_key)
+    client = genai.Client(api_key=api_key, http_options=types.HttpOptions(timeout=90000))
     last_error: Optional[Exception] = None
 
     for model in GEMINI_MODELS:
@@ -217,11 +142,11 @@ def analyze_with_gemini(image_bytes: bytes, mime_type: str) -> dict:
             return _validate_and_normalize_blueprint(blueprint, provider="Google Gemini", model_used=model)
         except Exception as error:
             last_error = error
-            logger.warning("Gemini model %s encountered: %s. Trying next model...", model, str(error))
+            logger.warning("Gemini model %s failed (%s)", model, type(error).__name__)
             time.sleep(0.3)
 
     raise FloorplanTemporarilyUnavailable(
-        f"Google Gemini models unavailable: {last_error}"
+        "Gemini recognition unavailable. Check server credentials, quota, and model access."
     )
 
 
@@ -234,7 +159,7 @@ def analyze_with_openai(image_bytes: bytes, mime_type: str) -> dict:
     import openai
 
     opt_bytes, opt_mime = _optimize_image_bytes(image_bytes, mime_type)
-    client = openai.OpenAI(api_key=api_key)
+    client = openai.OpenAI(api_key=api_key, timeout=90, max_retries=1)
     b64_image = base64.b64encode(opt_bytes).decode("utf-8")
     data_uri = f"data:{opt_mime};base64,{b64_image}"
 
@@ -263,45 +188,29 @@ def analyze_with_openai(image_bytes: bytes, mime_type: str) -> dict:
             return _validate_and_normalize_blueprint(blueprint, provider="OpenAI", model_used=model)
         except Exception as error:
             last_error = error
-            logger.warning("OpenAI model %s failed: %s. Trying next candidate...", model, str(error))
+            logger.warning("OpenAI model %s failed (%s)", model, type(error).__name__)
             time.sleep(0.3)
 
     raise FloorplanTemporarilyUnavailable(
-        f"OpenAI vision models unavailable: {last_error}"
+        "OpenAI recognition unavailable. Check server credentials, quota, and model access."
     )
 
 
 def analyze_floorplan(image_bytes: bytes, mime_type: str, provider: str = "auto") -> dict:
-    """Dual-engine floor plan analyzer supporting both Google Gemini and OpenAI with robust fallbacks.
-    
-    If provider is 'gemini', uses Gemini.
-    If provider is 'openai', uses OpenAI.
-    If provider is 'auto', tries Gemini first; if unavailable, falls back to OpenAI;
-    if both cloud APIs are throttled or offline, uses the built-in geometric CV synthesizer.
-    """
+    """Never substitute a sample house for a failed recognition request."""
     provider = (provider or "auto").strip().lower()
-
-    if provider == "gemini":
+    if provider == "local":
+        from computer_vision.infer import predict
+        return predict(image_bytes)
+    engines = {"gemini": analyze_with_gemini, "openai": analyze_with_openai}
+    if provider not in (*engines, "auto"):
+        raise ValueError("Provider must be auto, gemini, or openai.")
+    candidates = list(engines.values()) if provider == "auto" else [engines[provider]]
+    for engine in candidates:
         try:
-            return analyze_with_gemini(image_bytes, mime_type)
-        except Exception as err:
-            logger.warning("Gemini scan failed (%s); using resilient CV synthesizer fallback.", err)
-            return _heuristic_floorplan_extraction(image_bytes, mime_type)
-    elif provider == "openai":
-        try:
-            return analyze_with_openai(image_bytes, mime_type)
-        except Exception as err:
-            logger.warning("OpenAI scan failed (%s); using resilient CV synthesizer fallback.", err)
-            return _heuristic_floorplan_extraction(image_bytes, mime_type)
-    elif provider == "auto":
-        try:
-            return analyze_with_gemini(image_bytes, mime_type)
-        except Exception as gemini_err:
-            logger.warning("Gemini scan failed in auto-mode (%s); trying OpenAI.", gemini_err)
-            try:
-                return analyze_with_openai(image_bytes, mime_type)
-            except Exception as openai_err:
-                logger.warning("Cloud AI providers unavailable (Gemini: %s | OpenAI: %s). Using local synthesizer fallback.", gemini_err, openai_err)
-                return _heuristic_floorplan_extraction(image_bytes, mime_type)
-    else:
-        raise ValueError(f"Unknown provider '{provider}'. Must be 'auto', 'gemini', or 'openai'.")
+            return engine(image_bytes, mime_type)
+        except Exception:
+            logger.warning("Recognition provider failed: %s", getattr(engine, "__name__", provider))
+    raise FloorplanTemporarilyUnavailable(
+        "Recognition failed. Check the selected provider's server key, quota and model access; no layout was generated."
+    )

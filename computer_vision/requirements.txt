@@ -1,0 +1,8 @@
+-r ../requirements.txt
+torch>=2.3
+torchvision>=0.18
+numpy>=1.26
+opencv-python>=4.9
+scikit-image>=0.22
+lmdb>=1.4
+svgpathtools>=1.6

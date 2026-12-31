@@ -140,39 +140,163 @@ export default function Showcase({
         </div>
       </section>
       <section id="workflow" className="guide">
-        <h2>From floor plan to furnished home.</h2>
-        <div>
-          {[
-            [
-              'Import your layout',
-              'Upload a plan in metres, or use computer vision to interpret an image or PDF. Check the detected rooms before furnishing.',
-            ],
-            [
-              'Design room by room',
-              'Rotate a piece, check its dimensions and choose a finish. Use the 2D plan to adjust its location.',
-            ],
-            [
-              'Walk and capture',
-              'Explore the furnished space. Switch on the evening lights and save a 4K view of your design.',
-            ],
-          ].map(([heading, copy], i) => (
-            <article key={i}>
-              <small>0{i + 1}</small>
-              <h3>{heading}</h3>
-              <p>{copy}</p>
-            </article>
-          ))}
+        <div className="guide-intro">
+          <div>
+            <p className="guide-kicker">A studio for your whole home</p>
+            <h2>Make the space yours before it becomes real.</h2>
+          </div>
+          <p className="guide-summary">
+            Bring the plan, the furniture and the final look together in one
+            connected design workspace.
+          </p>
         </div>
-        <button className="solid" onClick={join}>
-          {signedIn ? 'Workspace' : 'Create your workspace'} ↗︎
-        </button>
+        <div className="guide-layout">
+          <div className="guide-steps">
+            {[
+              [
+                'LAYOUT',
+                'Start with your floor plan',
+                'Import a drawing or build the room layout yourself. Fine-tune the spaces before you start furnishing.',
+              ],
+              [
+                'FURNISH',
+                'Make every room feel right',
+                'Place furniture, adjust dimensions and explore finishes while keeping your 2D plan in sync.',
+              ],
+              [
+                'EXPERIENCE',
+                'Step inside your design',
+                'Move through the finished home, refine the atmosphere and capture a polished 4K view.',
+              ],
+            ].map(([stage, heading, copy], i) => (
+              <article className="guide-step" key={stage}>
+                <span className="guide-step-number">0{i + 1}</span>
+                <div>
+                  <small>{stage}</small>
+                  <h3>{heading}</h3>
+                  <p>{copy}</p>
+                </div>
+              </article>
+            ))}
+          </div>
+          <div
+            className="planner-demo"
+            role="group"
+            aria-label="Interior planning workspace preview"
+          >
+            <div className="planner-demo-bar">
+              <span className="planner-window-dots" aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
+              <span className="planner-project">CEDAR HOUSE <i>/</i> LIVING + DINING</span>
+              <span className="planner-save"><i /> Saved</span>
+            </div>
+            <div className="planner-demo-tools" aria-hidden="true">
+              <span className="planner-tool-active">2D Plan</span>
+              <span>3D View</span>
+              <span>Materials</span>
+              <span className="planner-scale">148 m² <i>⌄</i></span>
+            </div>
+            <div className="planner-demo-body">
+              <div className="planner-plan">
+                <div className="planner-panel-label">
+                  <span>FLOOR PLAN</span>
+                  <span>1:100</span>
+                </div>
+                <svg
+                  className="planner-floorplan"
+                  viewBox="0 0 320 260"
+                  role="img"
+                  aria-label="Two-dimensional furnished home floor plan"
+                >
+                  <rect
+                    x="30"
+                    y="22"
+                    width="260"
+                    height="216"
+                    fill="#f8f6f0"
+                    stroke="#34413b"
+                    strokeWidth="7"
+                  />
+                  <path
+                    d="M145 22v105H30m115 0h145M145 127v111m78-111v67h67"
+                    fill="none"
+                    stroke="#34413b"
+                    strokeWidth="6"
+                  />
+                  <path
+                    d="M54 50h68v52H54zm118 0h91v55h-91z"
+                    fill="#e4ddd0"
+                    stroke="#c6bcaa"
+                    strokeWidth="2"
+                  />
+                  <path
+                    d="M52 157h74v31H52zm11 34h52v19H63z"
+                    fill="#c9d6c9"
+                    stroke="#829686"
+                    strokeWidth="2"
+                  />
+                  <rect
+                    x="171"
+                    y="150"
+                    width="35"
+                    height="62"
+                    rx="3"
+                    fill="#d9c7b5"
+                    stroke="#a78b72"
+                    strokeWidth="2"
+                  />
+                  <circle cx="238" cy="177" r="13" fill="#d7dfd1" />
+                  <circle cx="238" cy="207" r="9" fill="#d7dfd1" />
+                  <path
+                    d="M135 115v24m-12-12h24M280 115v24m-12-12h24"
+                    stroke="#d45a31"
+                    strokeWidth="3"
+                  />
+                  <text x="66" y="118">ENTRY</text>
+                  <text x="52" y="231">LIVING</text>
+                  <text x="184" y="121">KITCHEN</text>
+                  <text x="180" y="232">DINING</text>
+                </svg>
+                <div className="planner-plan-foot">
+                  <span><i /> Walls aligned</span>
+                  <span>3 rooms</span>
+                </div>
+              </div>
+              <div className="planner-render">
+                <img
+                  src={import.meta.env.BASE_URL + 'tours/living-sm.webp'}
+                  alt="Furnished living room in the 3D design preview"
+                />
+                <span className="planner-render-chip">LIVE 3D PREVIEW</span>
+                <span className="planner-render-caption">
+                  <small>LIVING ROOM</small>
+                  Warm oak · soft natural light
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div className="guide-bottom">
+          <p>
+            <strong>One connected workspace.</strong> Your plan, furniture and
+            3D view stay in sync as the design takes shape.
+          </p>
+          <button className="guide-cta" onClick={join}>
+            {signedIn ? 'Open your workspace' : 'Start planning'} <span>↗</span>
+          </button>
+        </div>
       </section>
 
-      <footer>
+      <footer className="residence-footer">
         <Wordmark />
-        <span>
-          3D Virtual Tour and Interior Planning Platform using Computer Vision
-        </span>
+        <span>Plan with precision. See it in 3D.</span>
+        <nav aria-label="Footer">
+          <a href="#tour">Explore the home</a>
+          <a href="#workflow">How it works</a>
+        </nav>
       </footer>
     </div>
   )

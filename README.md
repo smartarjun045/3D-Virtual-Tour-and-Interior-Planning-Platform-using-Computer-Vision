@@ -46,7 +46,7 @@ The GitHub Actions workflow builds and deploys the production site to the reposi
 
 GitHub Pages hosts only the frontend. Deploy the FastAPI backend using the included [Render Blueprint](render.yaml); provide `GEMINI_API_KEY` or `OPENAI_API_KEY` when prompted. After Render creates the service, add its origin (for example, `https://smartestate-floorplan-api.onrender.com`) as the GitHub Actions repository variable `VITE_API_BASE_URL`, then rerun the Pages workflow. The frontend keeps using the Vite `/api` proxy locally. Until the backend is deployed and configured, JSON metric-plan imports work on Pages, but AI recognition of image/PDF uploads does not.
 
-Google sign-in requires a Google OAuth **Web application** client ID. Add `https://smartarjun045.github.io` and `http://localhost:3000` as authorized JavaScript origins in Google Cloud Console. Set `VITE_GOOGLE_CLIENT_ID` in the local `.env` and as a GitHub Actions repository variable with the same name, then rebuild/redeploy. This client ID is public browser configuration; never put a client secret in frontend variables.
+Google sign-in requires a Google OAuth **Web application** client ID. Add `https://smartarjun045.github.io` and `http://localhost:3000` as authorized JavaScript origins in Google Cloud Console. Set `VITE_GOOGLE_CLIENT_ID` in the local `.env` and as a GitHub Actions repository variable with the same name, then rebuild/redeploy. This client ID is public browser configuration; never put a client secret in frontend variables. To change the name shown on Google's consent screen, open **Google Auth Platform → Branding** in that project and change **App name** (for example, to “3D Interior Platform”).
 
 ### Recovery
 
@@ -74,7 +74,7 @@ python run_all_tests.py
 ```
 
 ### Environment Configuration
-Configure both AI engines in `.env`:
+Copy `.env.example` to `.env` for local development and fill in only the keys you use. `.env` is ignored by Git; `.gitignore` stores ignore patterns, not credential values. Keep provider API keys in `.env` locally and in the backend host's environment settings in deployment. Never use a `VITE_*` variable for a secret because Vite embeds those values in the public browser bundle. The Google OAuth client ID is public configuration, not a secret.
 ```env
 GEMINI_API_KEY=your_gemini_api_key_here
 OPENAI_API_KEY=your_openai_api_key_here

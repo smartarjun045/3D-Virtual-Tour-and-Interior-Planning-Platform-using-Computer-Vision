@@ -1,4 +1,5 @@
-import { useState, useRef, useCallback, useEffect } from 'react'
+import { useState, useRef, useCallback } from 'react'
+import ModelViewer from './ModelViewer'
 import BlueprintEditor from './BlueprintEditor'
 import ThreeFloorplannerViewer from './ThreeFloorplannerViewer'
 import { recognizeFloorPlanWithAi, type AiRecognitionResult } from './floorPlanAiRecognizer'
@@ -11,7 +12,7 @@ function planView(plan:AiRecognitionResult['rawBlueprint']){
 }
 
 /** Formats accepted by the floor-plan import workflow. */
-const ACCEPTED_MIME = '.json,.rvt,.ifc,.skp,.dwg,.dxf,.pdf,.jpg,.jpeg,.png,image/jpeg,image/png,image/webp,application/pdf'
+const ACCEPTED_MIME = '.json,.glb,.gltf,.pdf,.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp,application/pdf'
 
 const FORMAT_LABELS: Record<string, string> = {
   rvt: 'Autodesk Revit (.rvt)',
@@ -47,8 +48,6 @@ interface ParseResult {
 }
 
 type ImportStage = 'upload' | 'parsing' | 'analysis' | 'preview' | 'editing'
-type AiProviderOption = 'auto' | 'gemini' | 'openai'
-
 export interface ImportedPlanPayload {
   title: string
   area: number
@@ -63,9 +62,9 @@ export interface ImportedPlanPayload {
 
 export default function FloorPlanImporter({ onComplete }: { onComplete?: (payload: ImportedPlanPayload) => void }) {
 
+  const [modelFile, setModelFile] = useState<File | null>(null)
+  const [longestDimension, setLongestDimension] = useState('')
   const [stage, setStage] = useState<ImportStage>('upload')
-  const [selectedProvider, setSelectedProvider] = useState<AiProviderOption>('auto')
-  const [providerStatus, setProviderStatus] = useState<{ gemini: boolean; openai: boolean }>({ gemini: true, openai: true })
   const [previewPalette,setPreviewPalette]=useState<import("./interior").Palette>({})
   const [file, setFile] = useState<File | null>(null)
   const [aiResult, setAiResult] = useState<AiRecognitionResult | null>(null)
@@ -77,24 +76,14 @@ export default function FloorPlanImporter({ onComplete }: { onComplete?: (payloa
   const [parseProgress, setParseProgress] = useState(1)
   const fileRef = useRef<HTMLInputElement>(null)
 
-  // Fetch backend provider status on mount
-  useEffect(() => {
-    fetch('/api/floorplan/status')
-      .then(res => res.json())
-      .then(data => {
-        if (data?.providers) {
-          setProviderStatus({
-            gemini: Boolean(data.providers.gemini?.configured),
-            openai: Boolean(data.providers.openai?.configured)
-          })
-        }
-      })
-      .catch(() => {})
-  }, [])
-
   const handleFile = useCallback(async (f: File) => {
     setPdfPreview(null)
     setPreviewPalette({})
+    if (/\.(glb|gltf)$/i.test(f.name)) {
+      setModelFile(f)
+      return
+    }
+    setModelFile(null)
     setFile(f)
     setStage('parsing')
     setParseProgress(1)
@@ -112,7 +101,7 @@ export default function FloorPlanImporter({ onComplete }: { onComplete?: (payloa
     const t3 = setTimeout(() => setParseProgress(4), 850)
 
     try {
-      const aiRes = await recognizeFloorPlanWithAi(f, selectedProvider)
+      const aiRes = await recognizeFloorPlanWithAi(f, 'auto', longestDimension ? Number(longestDimension) : undefined)
       setAiResult(aiRes)
 
       setParseResult({
@@ -146,7 +135,7 @@ export default function FloorPlanImporter({ onComplete }: { onComplete?: (payloa
       setStage('upload')
       window.alert(err instanceof Error ? err.message : 'Recognition failed. Please try another image.')
     }
-  }, [selectedProvider])
+  }, [longestDimension])
 
   const onDrop = useCallback((e: React.DragEvent) => {
     e.preventDefault()
@@ -163,7 +152,7 @@ export default function FloorPlanImporter({ onComplete }: { onComplete?: (payloa
   const startConversion = useCallback(() => {
     setConverting(true)
     setTimeout(() => {
-      setConvertedPlan(aiResult?.blueprintPlan || convertedPlan || 'plan_50x30_bungalow')
+      setConvertedPlan(aiResult?.blueprintPlan || convertedPlan)
       setConverting(false)
       setStage('preview')
     }, 1200)
@@ -183,7 +172,7 @@ export default function FloorPlanImporter({ onComplete }: { onComplete?: (payloa
     onComplete?.({
       planId:aiResult?.planId,
       title: title || 'Imported 3D Home',
-      area: aiResult?.totalAreaSqFt || 1450,
+      area: aiResult?.totalAreaSqFt || 0,
       beds: bedCount,
       baths: bathCount,
       planJson: convertedPlan,
@@ -193,21 +182,23 @@ export default function FloorPlanImporter({ onComplete }: { onComplete?: (payloa
     })
   }, [convertedPlan, aiResult, file, onComplete])
 
+  if (modelFile) return <div><button onClick={() => setModelFile(null)}>Back to upload</button><ModelViewer key={modelFile.name + modelFile.lastModified} file={modelFile} /></div>
+
   return (
     <section className="page-section floorplan-importer">
       {/* Header */}
       <div className="fpi-header">
         <div>
           <p className="eyebrow">FLOOR PLAN IMPORT HUB</p>
-          <h2>Import any floor plan into 3D.</h2>
+          <h2>Explore your floor plan or 3D model.</h2>
           <p className="fpi-subtitle">
-            Import a floor plan JSON in metres, or use recognition for images and PDFs. Export CAD files to PDF first. Check dimensions before planning furniture.
+            Import a floor plan JSON in metres, recognize images or PDFs, or view a self-contained GLB/glTF model directly. Export CAD/BIM files to PDF first and review inferred geometry before planning.
           </p>
         </div>
         <div className="fpi-supported">
           <p className="eyebrow">ALL SUPPORTED FORMATS</p>
           <div className="fpi-format-tags">
-            {['.JSON', '.RVT', '.IFC', '.SKP', '.DWG', '.DXF', '.PDF', '.JPG', '.PNG'].map(fmt => (
+            {['.JSON', '.GLB', '.GLTF', '.PDF', '.JPG', '.PNG', '.WEBP'].map(fmt => (
               <span key={fmt} className="fpi-format-tag">{fmt}</span>
             ))}
           </div>
@@ -227,6 +218,9 @@ export default function FloorPlanImporter({ onComplete }: { onComplete?: (payloa
       {/* STAGE: Upload */}
       {stage === 'upload' && (
         <div className="fpi-upload-area">
+          <label>Longest plan dimension (metres, optional) <input type="number" min="0.1" max="1000" step="0.1"
+            value={longestDimension} onChange={event => setLongestDimension(event.target.value)} placeholder="Known overall width or depth" /></label>
+          <p>Cloud modes send your plan to the selected provider. Local CNN runs on this server. Supply the longer overall plan dimension for estimated areas; otherwise the preview has no verified scale.</p>
           <div
             className={`fpi-dropzone ${dragActive ? 'drag-active' : ''}`}
             onDragOver={e => { e.preventDefault(); setDragActive(true) }}
@@ -243,7 +237,7 @@ export default function FloorPlanImporter({ onComplete }: { onComplete?: (payloa
             </div>
             <h3>Drop your floor plan here</h3>
             <p>or click to browse files</p>
-            <small>.rvt · .ifc · .skp · .dwg · .dxf · .pdf · .jpg · .png — up to 50 MB</small>
+            <small>.pdf · .jpg · .png · .webp — 20 MB; .glb · .gltf — 100 MB</small>
           </div>
 
           {/* Supported architectural sources */}
@@ -251,12 +245,10 @@ export default function FloorPlanImporter({ onComplete }: { onComplete?: (payloa
             <p className="eyebrow">SUPPORTED ARCHITECTURAL SOURCES</p>
             <div className="fpi-source-cards">
               {[
-                ['R', 'revit', 'Autodesk Revit (.rvt)', 'Native BIM models & project sheets'],
-                ['I', 'ifc', 'IFC / OpenBIM (.ifc)', 'Industry-standard BIM exchange'],
-                ['S', 'sketchup', 'Trimble SketchUp (.skp)', '3D architectural layouts'],
-                ['A', 'autocad', 'AutoCAD (.dwg / .dxf)', '2D vector blueprints & CAD plans'],
+                ['J', 'json', 'Metric floor plan (.json)', 'Validated room and wall geometry'],
                 ['P', 'pdf', 'PDF floor plan (.pdf)', 'Architectural drawings & spec sheets'],
                 ['J', 'image', 'Floor plan image (.jpg, .png)', 'Scanned plans & raster blueprints'],
+                ['3D', 'model', '3D model (.glb, .gltf)', 'View a self-contained 3D model'],
               ].map(([icon, className, title, subtitle]) => (
                 <button className="fpi-source-card" onClick={() => fileRef.current?.click()} key={className}>
                   <span className={`fpi-source-icon ${className}`}>{icon}</span>
@@ -348,7 +340,10 @@ export default function FloorPlanImporter({ onComplete }: { onComplete?: (payloa
                   <span className="fpi-el-badge">{el.type === 'room' ? '⊞' : el.type === 'opening' ? '◫' : '◇'}</span>
                   <div>
                     <b>{el.label}</b>
-                    <small>{el.type}</small>
+                    <small>{el.type} · Requires review</small>
+                  </div>
+                  <div className="fpi-confidence-bar">
+                    <i style={{ width: `${el.confidence * 100}%` }} />
                   </div>
                 </div>
               ))}

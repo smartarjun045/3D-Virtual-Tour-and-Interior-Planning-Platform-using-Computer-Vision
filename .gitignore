@@ -8,11 +8,21 @@ dist
 dist-ssr
 *.local
 
-# Environment variables & secrets
+# Environment variables and credentials
 .env
 .env.*
-*.env
 !.env.example
+*.env
+
+# Local private keys and credential files
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+credentials.json
+service-account*.json
+*-service-account*.json
 
 # TypeScript
 *.tsbuildinfo
@@ -46,3 +56,10 @@ lerna-debug.log*
 *.njsproj
 *.sln
 *.sw?
+
+# Local training data and checkpoints
+computer_vision/data/
+computer_vision/runs/
+computer_vision/downloads/
+computer_vision/deps/
+computer_vision/parser/
