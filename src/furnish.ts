@@ -1,3 +1,4 @@
+import type { HomeAssets } from './homeMaterials'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 export interface FurnitureItemData {
@@ -246,12 +247,34 @@ function createDiningSet3D(): THREE.Group {
     seat.position.y = 0.44
     chairGroup.add(seat)
 
-    const backrest = new THREE.Mesh(
-      new THREE.BoxGeometry(0.42, 0.42, 0.04),
-      chairWoodMat,
-    )
-    backrest.position.set(0, 0.66, 0.19)
-    chairGroup.add(backrest)
+    const padding = new THREE.MeshStandardMaterial({
+      color: 0xd5be96,
+      roughness: 0.85,
+    })
+    block(chairGroup, padding, 0.433, 0.068, 0.42, 0, 0.473, 0, 0.032)
+    block(
+      chairGroup,
+      padding,
+      0.44,
+      0.205,
+      0.081,
+      0,
+      0.771,
+      0.219,
+      0.04,
+    ).rotation.x = 0.14
+    for (const sign of [-1, 1])
+      block(
+        chairGroup,
+        chairWoodMat,
+        0.028,
+        0.376,
+        0.032,
+        0.173 * sign,
+        0.62,
+        0.201,
+        0.009,
+      ).rotation.x = 0.13
 
     const clegGeo = new THREE.CylinderGeometry(0.02, 0.015, 0.42, 6)
     const coffsets = [
@@ -623,11 +646,122 @@ export function initial(item: FurnitureItemData) {
     return 'Three seat'
   return options(item)[0]
 }
+// Fold the fabric over the mattress edges, with a rolled hem and uneven creases.
+function cover(
+  group: THREE.Group,
+  material: THREE.MeshStandardMaterial,
+  width: number,
+  start: number,
+  end: number,
+  y: number,
+  drop: number,
+) {
+  const geo = new THREE.PlaneGeometry(1, 1, 104, 56)
+  const p = geo.attributes.position
+  const uv = geo.attributes.uv
+  for (let i = 0; i < p.count; i++) {
+    const u = uv.getX(i),
+      v = uv.getY(i)
+    const x = (u - 0.5) * (width + drop * 2),
+      z = start + v * (end - start)
+    const fold = Math.max(0, Math.abs(x) - width / 2 + 0.075)
+    const edge =
+      Math.sign(x) *
+      (Math.min(Math.abs(x), width / 2 - 0.075) + 0.105 * Math.tanh(fold * 11))
+    const wrinkle =
+      0.008 * Math.sin(24 * x + 4 * z) +
+      0.005 * Math.cos(51 * x - 9 * z) +
+      0.014 * Math.sin(10 * x - 3 * z)
+    const drape = Math.max(0, z - 1.02)
+    p.setXYZ(
+      i,
+      edge + wrinkle * fold,
+      y +
+        wrinkle +
+        0.022 * Math.exp(-v * 20) -
+        Math.pow(fold, 1.26) -
+        drape * 0.78,
+      Math.min(z, 1.02) + 0.09 * Math.tanh(10 * drape) + wrinkle * 0.44,
+    )
+    uv.setXY(i, u * width, v * (end - start))
+  }
+  geo.computeVertexNormals()
+  const cloth = material.clone()
+  cloth.side = THREE.DoubleSide
+  group.add(new THREE.Mesh(geo, cloth))
+}
+
+function stillLife(group: THREE.Group, y: number) {
+  const ceramic = new THREE.MeshStandardMaterial({
+    color: '#9f6949',
+    roughness: 0.4,
+  })
+  const profile = [
+    [0, 0],
+    [0.08, 0],
+    [0.103, 0.072],
+    [0.099, 0.124],
+    [0.043, 0.177],
+    [0.037, 0.25],
+    [0.029, 0.25],
+    [0.03, 0.19],
+    [0, 0.14],
+  ]
+  const vase = new THREE.Mesh(
+    new THREE.LatheGeometry(
+      profile.map((p) => new THREE.Vector2(...p)),
+      36,
+    ),
+    ceramic,
+  )
+  vase.position.set(-0.31, y, 0.02)
+  group.add(vase)
+  const green = new THREE.MeshStandardMaterial({ color: '#435239' })
+  const flower = new THREE.MeshStandardMaterial({ color: '#f2dfc2' })
+  for (let i = -2; i <= 2; i++) {
+    const stalk = new THREE.Group()
+    stalk.position.set(-0.31, y + 0.21, 0.02)
+    stalk.rotation.set(Math.sin(i * 4) * 0.37, 0, i * 0.28)
+    group.add(stalk)
+    const stem = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.002, 0.003, 0.27, 6),
+      green,
+    )
+    stem.position.y = 0.135
+    stalk.add(stem)
+    for (let j = 0; j < 6; j++) {
+      const leaf = new THREE.Mesh(
+        new THREE.SphereGeometry(1, 10, 6),
+        j === 5 ? flower : green,
+      )
+      leaf.scale.set(0.022, 0.045, 0.009)
+      leaf.position.set(j % 2 ? 0.021 : -0.021, 0.09 + j * 0.036, 0)
+      leaf.rotation.z = j % 2 ? -0.72 : 0.72
+      stalk.add(leaf)
+    }
+  }
+  for (let i = 0; i < 2; i++) {
+    const cover = new THREE.MeshStandardMaterial({
+      color: i ? '#e1bb87' : '#31453b',
+    })
+    const paper = new THREE.MeshStandardMaterial({ color: '#fff3df' })
+    const book = new THREE.Group()
+    book.position.set(0.23, y + 0.024 + 0.05 * i, 0)
+    book.rotation.y = 0.31 * i
+    group.add(book)
+    block(book, paper, 0.284, 0.036, 0.189, 0, 0, 0)
+    for (const side of [-1, 1])
+      block(book, cover, 0.3, 0.006, 0.2, 0, side * 0.021, 0, 0.002)
+    block(book, cover, 0.009, 0.04, 0.2, -0.145, 0, 0, 0.003)
+  }
+}
+
 export function furnish(
   item: FurnitureItemData,
   finish: Finish,
   fabric: THREE.Texture,
   grain: THREE.Texture,
+  assets?: HomeAssets,
 ) {
   const style = finish.style || initial(item)
   const primary = finish.color
@@ -678,10 +812,23 @@ export function furnish(
           0.064,
         )
       box(ivory, w, 0.29, 2, 0, 0.53, 0.045, 0.1)
-      box(linen, w + 0.09, 0.17, 1.41, 0, 0.697, 0.39, 0.084)
-      box(ivory, w + 0.1, 0.07, 0.35, 0, 0.79, 0.66, 0.033)
+      box(linen, w + 0.038, 0.149, 1.46, 0, 0.682, 0.343, 0.069)
+      cover(g, linen, w, -0.39, 1.31, 0.774, 0.39)
+      cover(g, ivory, w + 0.045, 0.45, 0.88, 0.822, 0.43)
+      const pair = assets?.copy('pillow', ivory, ivory)
+      if (pair) {
+        pair.scale.set(w * 0.85, 1.12, 1)
+        pair.position.set(0, 0.67, -0.75)
+        g.add(pair)
+        const accent = assets?.copy('pillow', linen, linen)
+        if (accent) {
+          accent.scale.set(w * 0.57, 0.78, 0.77)
+          accent.position.set(0, 0.72, -0.46)
+          g.add(accent)
+        }
+      }
       for (const s of [-1, 1]) {
-        if (w > 1.2 || s === 1)
+        if (!pair && (w > 1.2 || s === 1))
           box(
             ivory,
             w > 1.2 ? w * 0.46 : 0.82,
@@ -702,6 +849,26 @@ export function furnish(
       break
     }
     case 'sofa': {
+      const sofa = assets?.copy('sofa', linen)
+      if (sofa) {
+        const width =
+          style === 'Loveseat' ? 1.84 : style === 'Sectional' ? 2.83 : 2.39
+        sofa.scale.set(width / 1.81, 1.22, 1.22)
+        g.add(sofa)
+        if (style === 'Sectional') {
+          box(linen, 0.82, 0.29, 0.88, width / 2 - 0.65, 0.24, 0.775, 0.088)
+          box(linen, 0.84, 0.19, 0.88, width / 2 - 0.65, 0.41, 0.775, 0.09)
+        }
+        const ochre = ivory.clone()
+        ochre.color.set(finish.accent || '#c07743')
+        const cushions = assets?.copy('pillow', ivory, ochre)
+        if (cushions) {
+          cushions.position.set(-width * 0.19, 0.48, -0.17)
+          cushions.scale.set(0.95, 0.93, 1)
+          g.add(cushions)
+        }
+        break
+      }
       g = createSofa3D(
         new THREE.Color(primary || '#677060').getHex(),
         style === 'Sectional',
@@ -724,7 +891,30 @@ export function furnish(
         box(brass, 0.28, 0.018, 0.04, i * 0.8, 0.76, 0.31)
         box(wood, 0.79, 0.61, 0.34, i * 0.8, 1.91, -0.12, 0.014)
       }
-      box(ivory, 2.45, 0.062, 0.66, 0, 0.89, 0, 0.018)
+      const stone = new THREE.MeshStandardMaterial({
+        map: assets?.maps.get('Stone') || null,
+        color: 0xfff7ec,
+      })
+      box(stone, 2.45, 0.062, 0.66, 0, 0.89, 0, 0.018)
+      box(stone, 2.4, 0.705, 0.024, 0, 1.256, -0.28)
+      const strip = new THREE.MeshStandardMaterial({
+        color: 0xffdeb2,
+        emissive: 0xffc187,
+        emissiveIntensity: 1.5,
+      })
+      box(strip, 2.33, 0.017, 0.029, 0, 1.595, -0.008)
+      const task = new THREE.PointLight(0xffd1a1, 0.48, 1.23, 1.65)
+      task.position.set(0, 1.46, 0.03)
+      g.add(task)
+      const glass = new THREE.MeshPhysicalMaterial({
+        color: 0x222626,
+        roughness: 0.16,
+        clearcoat: 0.4,
+      })
+      box(glass, 0.601, 0.54, 0.048, 0.8, 0.44, 0.311, 0.024)
+      box(brass, 0.433, 0.028, 0.046, 0.8, 0.623, 0.338, 0.007)
+      for (let i = 0; i < 2; i++)
+        box(wood, 0.038, 0.58, 0.33, i * 2.41 - 1.205, 1.919, -0.12, 0.006)
       box(brass, 0.59, 0.013, 0.4, -0.65, 0.928, 0)
       box(wood, 0.48, 0.015, 0.32, -0.65, 0.937, 0)
       box(brass, 0.03, 0.31, 0.03, -0.65, 1.06, -0.21)
@@ -732,6 +922,17 @@ export function furnish(
       break
     }
     case 'plant': {
+      const leaves = linen.clone()
+      leaves.color.set(primary || '#fcffdf')
+      const plant = assets?.copy('plant', leaves, ivory)
+      if (plant) {
+        const bounds = new THREE.Box3().setFromObject(plant)
+        const scale = 1.2 / (bounds.max.y - bounds.min.y)
+        plant.scale.setScalar(scale)
+        plant.position.y = -bounds.min.y * scale
+        g.add(plant)
+        break
+      }
       const pot = new THREE.Mesh(
         new THREE.CylinderGeometry(0.22, 0.15, 0.4, 32),
         ivory,
@@ -767,6 +968,9 @@ export function furnish(
         )
         globe.position.y = 0.82
         g.add(globe)
+        const glow = new THREE.PointLight(0xffbc74, 0.8, 2.6, 1.7)
+        glow.position.set(0, 0.91, 0.02)
+        g.add(glow)
         box(brass, 0.105, 0.17, 0.105, 0, 0.62, 0, 0.03)
       } else if (style === 'Round') {
         for (const [radius, h, y] of [
@@ -812,6 +1016,17 @@ export function furnish(
     case 'rug':
       g = createRug3D(0xbba187)
       for (const side of [-1, 1]) {
+        for (let i = 0; i < 32; i++)
+          box(
+            ivory,
+            0.132,
+            0.009,
+            0.012,
+            side * 1.328,
+            0.012,
+            (i - 15.5) * 0.055,
+            0.004,
+          )
         for (let i = 0; i < 3; i++)
           box(ivory, 0.015, 0.005, 1.77, side * (1.18 - i * 0.035), 0.022, 0)
       }
@@ -826,6 +1041,13 @@ export function furnish(
     first ||= m
     if (!custom && m === first && primary) m.color.set(primary)
     if (!custom && m !== first && finish.accent) m.color.set(finish.accent)
+    if (
+      item.category === 'table' &&
+      style === 'Coffee' &&
+      m === first &&
+      assets?.maps.has('Stone')
+    )
+      m.map = assets.maps.get('Stone')
     if (
       m instanceof THREE.MeshStandardMaterial &&
       !m.map &&
@@ -844,6 +1066,47 @@ export function furnish(
       )
     }
   })
+  if (style === 'Coffee') stillLife(g, 0.412)
+  if (style === 'Dining') {
+    stillLife(g, 0.782)
+    const plate = new THREE.MeshStandardMaterial({
+      color: '#fff1dc',
+      roughness: 0.28,
+    })
+    for (const side of [-1, 1])
+      for (const x of [-0.48, 0.48]) {
+        const dish = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.139, 0.112, 0.019, 42),
+          plate,
+        )
+        dish.position.set(x, 0.791, side * 0.294)
+        g.add(dish)
+        box(brass, 0.013, 0.007, 0.16, x + 0.174, 0.787, side * 0.303, 0.003)
+        box(brass, 0.013, 0.007, 0.16, x - 0.174, 0.787, side * 0.303, 0.003)
+      }
+  }
+  if (item.category === 'tv') {
+    for (let i = -18; i <= 18; i++)
+      box(wood, 0.037, 0.396, 0.024, i * 0.052, 0.247, 0.232, 0.007)
+    for (const side of [-1, 1])
+      box(brass, 0.16, 0.012, 0.03, side * 0.29, 0.34, 0.255, 0.004)
+  }
+  if (item.category === 'counter') {
+    for (let i = 0; i < 4; i++) {
+      const burner = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.102, 0.102, 0.016, 32),
+        brass,
+      )
+      burner.position.set(
+        0.51 + (i % 2) * 0.29,
+        0.931,
+        -0.15 + Math.floor(i / 2) * 0.29,
+      )
+      g.add(burner)
+    }
+    for (let i = 0; i < 3; i++)
+      box(brass, 0.016, 0.21, 0.035, 0.8 * i - 0.53, 1.8, 0.06, 0.004)
+  }
   g.scale.x *= style === 'Wide' ? 1.25 : style === 'Compact' ? 0.74 : 1
   g.scale.multiplyScalar(finish.size || 1)
   g.position.set(item.position?.[0] || 0, 0, item.position?.[2] || 0)

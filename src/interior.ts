@@ -1,3 +1,9 @@
+import { gallery, defaultArt } from './gallery'
+import { loadHomeAssets } from './homeMaterials'
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
+import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js'
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import * as T from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
@@ -191,6 +197,44 @@ export function studio(
   renderer.toneMappingExposure = 1.06
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(52, 1, 0.035, 500)
+  let evening = false
+  let itemsNow: FurnitureItemData[] = [],
+    paletteNow: Palette = {}
+  let highQuality =
+    window.matchMedia('(min-width: 740px)').matches &&
+    renderer.extensions.has('EXT_color_buffer_float')
+  let composer: EffectComposer | undefined
+  let ao: GTAOPass | undefined
+  let output: OutputPass | undefined
+  function film() {
+    if (!composer) {
+      const target = new T.WebGLRenderTarget(1, 1, {
+        type: T.HalfFloatType,
+        samples: Math.min(renderer.capabilities.maxSamples, 2),
+      })
+      composer = new EffectComposer(renderer, target)
+      ao = new GTAOPass(scene, camera)
+      ao.updateGtaoMaterial({
+        radius: 0.57,
+        thickness: 0.32,
+        samples: 12,
+        scale: 1.12,
+      })
+      ao.updatePdMaterial({ radius: 5, samples: 12 })
+      ao.blendIntensity = 0.82
+      output = new OutputPass()
+      composer.addPass(new RenderPass(scene, camera))
+      composer.addPass(ao)
+      composer.addPass(output)
+      composer.setSize(canvas.clientWidth, canvas.clientHeight)
+    }
+    composer.render()
+  }
+  function quality(on: boolean) {
+    highQuality = on && renderer.extensions.has('EXT_color_buffer_float')
+    invalidate()
+    return highQuality
+  }
   const env = new RoomEnvironment()
   const pmrem = new T.PMREMGenerator(renderer)
   const reflection = pmrem.fromScene(env, 0.04)
@@ -234,7 +278,18 @@ export function studio(
   controls.minDistance = 1
   controls.maxDistance = radius * 7
   const maps = new Map<string, T.Texture>()
+  const assets = loadHomeAssets(() => {
+    const outside = assets.maps.get('garden')
+    if (outside) {
+      garden.material.map = outside
+      garden.material.needsUpdate = true
+    }
+    rebuild(itemsNow, paletteNow)
+    canvas.dataset.materials = 'ready'
+  })
   function map(kind: string) {
+    const loaded = assets.maps.get(kind)
+    if (loaded) return loaded
     if (!maps.has(kind)) maps.set(kind, texture(kind))
     return maps.get(kind)!
   }
@@ -267,6 +322,8 @@ export function studio(
   }
 
   function rebuild(items: FurnitureItemData[], palette: Palette) {
+    itemsNow = items
+    paletteNow = palette
     clear(model)
     clear(ceiling)
     barriers.length = 0
@@ -299,7 +356,12 @@ export function studio(
       const floor = new T.Mesh(
         geo,
         mat(
-          f.color || (f.style === 'Stone' ? '#e4ddd1' : '#d3a777'),
+          f.color ||
+            (f.style === 'Stone'
+              ? '#fff9ed'
+              : assets.maps.has('Oak')
+                ? '#fff5ec'
+                : '#d3a777'),
           f.style || 'Oak',
         ),
       )
@@ -312,7 +374,8 @@ export function studio(
       lid.material.side = T.BackSide
       lid.position.y = height
       lid.name = 'ceiling' + i
-      lid.castShadow = false
+      lid.castShadow = true
+      lid.material.shadowSide = T.DoubleSide
       ceiling.add(lid)
       const bounds = new T.Box2().setFromPoints(
         polygon.map((p) => new T.Vector2(...p)),
@@ -324,6 +387,12 @@ export function studio(
         const light = palette[lamp.name] || {}
         lamp.position.set(mid.x, height, mid.y)
         ceiling.add(lamp)
+        if (light.style !== 'None' && i < 7) {
+          const fill = new T.PointLight(light.color || 0xffdfb4, 1, 5.2, 1.75)
+          fill.position.y = light.style === 'Pendant' ? -0.74 : -0.23
+          fill.userData.ceilingLight = true
+          lamp.add(fill)
+        }
         const shade = mat(light.color || '#ffe4b2')
         shade.emissive.copy(shade.color).multiplyScalar(0.65)
         if (light.style === 'Pendant') {
@@ -341,6 +410,65 @@ export function studio(
         }
       }
     })
+    // Find a wall facing the room. Prefer the headboard wall in bedrooms.
+    plan.rooms.forEach((room, i) => {
+      const id = 'art' + i,
+        spec = palette[id] || {}
+      const style = spec.style || defaultArt(room)
+      if (style === 'None') return
+      const bounds = new T.Box2().setFromPoints(
+        room.polygon.map((p) => new T.Vector2(...p)),
+      )
+      const mid = bounds.getCenter(new T.Vector2())
+      const bed = items.find(
+        (item) => item.category === 'bed' && item.roomType === room.name,
+      )?.position
+      const px = bed?.[0] ?? bounds.min.x,
+        pz = bed ? bed[2] - 1.25 : mid.y
+      const candidates = layout
+        .flatMap((w) => {
+          if (w.length < 2.2) return []
+          const at = clamp(
+            (px - w.x) * w.cos + (pz - w.z) * w.sin,
+            1.08,
+            w.length - 1.08,
+          )
+          const x = w.x + w.cos * at,
+            z = w.z + w.sin * at
+          const side = (mid.y - z) * w.cos - (mid.x - x) * w.sin > 0 ? 1 : -1
+          const u = -side * w.sin,
+            v = side * w.cos
+          if (w.holes.some((h) => Math.abs(at - h.at) < 1.1 + h.w / 2))
+            return []
+          if (
+            ![-0.95, 0, 0.95].every((dx) =>
+              inside(
+                x + 0.43 * u + w.cos * dx,
+                z + 0.43 * v + w.sin * dx,
+                room.polygon,
+              ),
+            )
+          )
+            return []
+          return [{ x, z, u, v, d: w.d, score: Math.hypot(px - x, pz - z) }]
+        })
+        .sort((a, b) => a.score - b.score)
+      if (!candidates.length) return
+      const { x, z, u, v, d } = candidates[0]
+      const art = gallery(
+        style,
+        spec.color || '#547e7b',
+        mat('#553a29', 'grain'),
+      )
+      art.name = id
+      art.position.set(
+        x + u * (d / 2 + 0.021),
+        bed ? 1.87 : 1.65,
+        z + v * (d / 2 + 0.021),
+      )
+      art.rotation.y = Math.atan2(u, v)
+      model.add(art)
+    })
     // Bridge narrow drafting gaps along the edges of inset room polygons.
     for (const { x, z, cos, sin, length, d, i, holes } of layout) {
       const wall = new T.Group()
@@ -354,6 +482,19 @@ export function studio(
         f.style === 'Timber' ? 'grain' : 'Plaster',
       )
       block(wall, slab, length, 0.12, d + 0.26, length / 2, -0.065, 0)
+      const cap = block(
+        ceiling,
+        trim,
+        length + 0.018,
+        0.065,
+        d + 0.42,
+        x + (cos * length) / 2,
+        height + 0.033,
+        z + (sin * length) / 2,
+      )
+      cap.rotation.y = wall.rotation.y
+      cap.castShadow = true
+      cap.name = wall.name
       function solid(a: number, b: number) {
         if (b - a < 0.001) return
         const mid = (a + b) / 2
@@ -376,7 +517,8 @@ export function studio(
         face.material = paint.clone()
         face.material.vertexColors = true
         block(wall, trim, b - a, 0.105, d + 0.038, mid, 0.053, 0)
-        block(wall, trim, b - a, 0.063, d + 0.048, mid, height - 0.04, 0)
+        block(wall, trim, b - a, 0.082, d + 0.074, mid, height - 0.04, 0)
+        block(wall, trim, b - a, 0.02, d + 0.111, mid, height - 0.012, 0)
         barriers.push({
           x: x + cos * mid,
           z: z + sin * mid,
@@ -512,6 +654,7 @@ export function studio(
         palette[item.id] || {},
         map('fabric'),
         map('grain'),
+        assets,
       )
       g.name = item.id
       model.add(g)
@@ -536,10 +679,13 @@ export function studio(
     }
     model.traverse((m) => {
       if (m instanceof T.Mesh) {
+        if (m.material instanceof T.MeshStandardMaterial)
+          assets.apply(m.material)
         m.castShadow = !m.material.transparent
         m.receiveShadow = true
       }
     })
+    light(evening)
     if (walking && !clearPath(camera.position.x, camera.position.z, barriers)) {
       const near = plan.rooms.findIndex((r) =>
         inside(camera.position.x, camera.position.z, r.polygon),
@@ -551,6 +697,7 @@ export function studio(
   }
 
   function view(index: number) {
+    renderer.shadowMap.needsUpdate = true
     walking = index >= 0 && !!plan.rooms[index]?.polygon.length
     controls.enabled = !walking
     ceiling.visible = garden.visible = walking
@@ -576,7 +723,7 @@ export function studio(
         }
       yaw = Math.atan2(camera.position.x - mid.x, camera.position.z - mid.y)
       pitch = -0.19
-      camera.fov = 73
+      camera.fov = camera.aspect < 1 ? 76 : 64
     } else {
       camera.fov = 48
       controls.target.set(center.x, 0.65, center.y)
@@ -600,6 +747,7 @@ export function studio(
       h = canvas.clientHeight
     if (!w || !h) return
     renderer.setSize(w, h, false)
+    composer?.setSize(w, h)
     camera.aspect = w / h
     if (!walking) view(-1)
     camera.updateProjectionMatrix()
@@ -655,6 +803,17 @@ export function studio(
     },
     opts,
   )
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      if (!walking) return
+      e.preventDefault()
+      camera.fov = clamp(camera.fov + e.deltaY * 0.033, 38, 86)
+      camera.updateProjectionMatrix()
+      invalidate()
+    },
+    { ...opts, passive: false },
+  )
   function key(k: string, down: boolean) {
     if (down) keys.add(k)
     else keys.delete(k)
@@ -691,6 +850,7 @@ export function studio(
   )
   window.addEventListener('keyup', (e) => key(e.code, false), opts)
   window.addEventListener('blur', () => keys.clear(), opts)
+  let settleAt = 0
   let last = 0
   renderer.setAnimationLoop((now) => {
     const dt = Math.min(0.05, (now - last) / 1000)
@@ -715,18 +875,38 @@ export function studio(
       if (ok(p.x, p.z + v.z)) p.z += v.z
       invalidate()
     }
-    if (!dirty) return
+    if (!dirty) {
+      if (highQuality && settleAt && now > settleAt) {
+        settleAt = 0
+        film()
+      }
+      return
+    }
+    settleAt = now + 180
     if (walking) camera.rotation.set(pitch, yaw, 0, 'YXZ')
     renderer.render(scene, camera)
     dirty = false
   })
-  function light(evening: boolean) {
-    sun.color.set(evening ? 0xffa05a : 0xffecd4)
-    sky.color.set(evening ? 0xffc093 : 0xfffaff)
-    scene.background = new T.Color(evening ? '#475674' : '#e7e5de')
-    garden.material.color.set(evening ? 0x745976 : 0xffffff)
-    sky.intensity = evening ? 0.85 : 1.12
-    sun.intensity = evening ? 0.68 : 2.15
+  function light(dusk: boolean) {
+    evening = dusk
+    sun.position.set(center.x + 10, dusk ? 3.8 : 7.2, center.y - 12)
+    sun.color.set(dusk ? 0xff9450 : 0xffe6c7)
+    sun.intensity = dusk ? 0.85 : 3.75
+    sky.color.set(dusk ? 0x8995ca : 0xe4efff)
+    sky.intensity = dusk ? 0.29 : 0.88
+    scene.environmentIntensity = dusk ? 0.11 : 0.31
+    renderer.toneMappingExposure = dusk ? 1.22 : 1.18
+    scene.background = new T.Color(dusk ? '#475674' : '#e7e5de')
+    garden.material.color
+      .set(dusk ? 0x776aa5 : 0xffffff)
+      .multiplyScalar(dusk ? 0.7 : 2.4)
+    ceiling.traverse((l) => {
+      if (l instanceof T.PointLight) l.intensity = dusk ? 7.2 : 2.2
+    })
+    model.traverse((l) => {
+      if (l instanceof T.PointLight) l.intensity = dusk ? 1.7 : 0.55
+    })
+    renderer.shadowMap.needsUpdate = true
     invalidate()
   }
   function dispose() {
@@ -739,9 +919,15 @@ export function studio(
     maps.forEach((t) => t.dispose())
     garden.geometry.dispose()
     garden.material.dispose()
+    assets.dispose()
+    ao?.dispose()
+    ao?.gtaoMaterial.dispose()
+    ao?.blendMaterial.dispose()
+    output?.dispose()
+    composer?.dispose()
     reflection.dispose()
     sun.shadow.dispose()
     renderer.dispose()
   }
-  return { rebuild, view, key, light, dispose }
+  return { rebuild, view, key, light, quality, dispose }
 }

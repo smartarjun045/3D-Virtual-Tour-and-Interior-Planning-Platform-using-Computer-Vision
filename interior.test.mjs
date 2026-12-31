@@ -64,7 +64,47 @@ try {
   } finally {
     globalThis.fetch = original
   }
-  console.log('Interior geometry, variants, and import checks passed.')
+  const asset = (name) =>
+    readFile(new URL('./public/interior/' + name, import.meta.url))
+  for (const name of ['sofa', 'pillow', 'plant']) {
+    const glb = await asset(name + '.glb')
+    assert.equal(glb.toString('ascii', 0, 4), 'glTF')
+    assert.equal(glb.readUInt32LE(4), 2)
+    assert.equal(glb.readUInt32LE(8), glb.length)
+    const json = JSON.parse(glb.toString('utf8', 20, 20 + glb.readUInt32LE(12)))
+    assert(json.meshes.length > 0)
+    assert(json.buffers.every((b) => !b.uri))
+    assert((json.images || []).every((i) => Number.isInteger(i.bufferView)))
+  }
+  for (const name of ['oak', 'veneer', 'stone', 'plaster', 'cloth']) {
+    for (const suffix of ['', '-n', '-r']) {
+      const map = await asset(name + suffix + '.webp')
+      assert.equal(map.toString('ascii', 8, 12), 'WEBP')
+      if (!suffix) {
+        const extended = map.toString('ascii', 12, 16) === 'VP8X'
+        assert.equal(
+          extended ? map.readUIntLE(24, 3) + 1 : map.readUInt16LE(26) & 16383,
+          2048,
+        )
+        assert.equal(
+          extended ? map.readUIntLE(27, 3) + 1 : map.readUInt16LE(28) & 16383,
+          name === 'cloth' ? 2052 : 2048,
+        )
+      }
+    }
+  }
+  const { gallery } = await server.ssrLoadModule('/src/gallery.ts')
+  for (const style of ['Landscape', 'Abstract']) {
+    const art = gallery(
+      style,
+      '#b3b7a8',
+      new (await import('three')).MeshStandardMaterial(),
+    )
+    assert.equal(art.children.length, 3)
+  }
+  console.log(
+    'Interior geometry, variants, imports, materials and model checks passed.',
+  )
 } finally {
   await server.close()
 }

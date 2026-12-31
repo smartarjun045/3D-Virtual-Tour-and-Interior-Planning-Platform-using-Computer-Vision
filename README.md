@@ -4,11 +4,17 @@
 
 Open a property and choose its tour. Drag to look around, then use WASD or hold the on-screen arrows to walk. Pick a room from the viewpoint menu to jump there. Choose **Entire home** for an overhead view and drag to orbit. Use the wheel or pinch to zoom.
 
-![Studio showing the entire sample home](docs/all.jpg)
+![Furnished living room in daylight](docs/lounge.jpg)
+
+Choose **Hide controls** for a clear view. Use **Show controls** to bring back the toolbar. Switch between **Daylight** and **Dusk** to compare window light with warm lamps. Use the wheel while walking to adjust the field of view.
+
+On supported devices, **High detail** adds ambient shadows when you stop moving. **Standard** skips this pass and is the default for narrow screens. The walkthrough loads [local materials and models](public/interior/CREDITS.md) with built-in fallbacks.
+
+[Bedroom in daylight](docs/suite.jpg) · [Kitchen](docs/kitchen.jpg) · [Phone layout](docs/portable.jpg) · [Whole-home layout](docs/all.jpg)
 
 Click an object or choose **Customize** to change a finish. Use the list to reach hidden curtains, doorways, ceilings or lights. Walk inside to see ceiling fixtures. Open the studio to add furniture, check the 2D schematic and save named designs. Drafts and saved designs stay in the current browser. **Restore design** replaces the active draft with a saved snapshot.
 
-![Bedroom with a terracotta canopy bed selected](docs/canopy.jpg)
+![Bedroom at dusk](docs/twilight.jpg)
 
 ### Try an imported plan
 
@@ -21,6 +27,8 @@ JSON coordinates are [x, z] pairs in metres. Walls use start and end points. Roo
 Run `node interior.test.mjs` for import, opening, movement and furniture checks. Run `npm run build` for the TypeScript and Vite build.
 
 ### Recovery
+
+The first walkthrough version is on [recovery/before-pbr-20261231](https://github.com/smartarjun045/3D-Virtual-Tour-and-Interior-Planning-Platform-using-Computer-Vision/tree/recovery/before-pbr-20261231) at `6422af3`.
 
 The original project is preserved on [recovery/pre-interior-upgrade-20261231](https://github.com/smartarjun045/3D-Virtual-Tour-and-Interior-Planning-Platform-using-Computer-Vision/tree/recovery/pre-interior-upgrade-20261231) at `e64f73d`. To open that version in a separate directory without changing your current checkout, run:
 

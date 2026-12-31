@@ -149,3 +149,33 @@
     max-width: 98%;
   }
 }
+
+.home3d.immersive :is(.home3d-bar, .home3d-tip, .home3d-panel) {
+  display: none;
+}
+.home3d .show-home-controls {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  opacity: 0.45;
+}
+.home3d .show-home-controls:hover {
+  opacity: 1;
+}
+@media (hover: hover) and (pointer: fine) {
+  .home3d.immersive .home3d-pad {
+    display: none;
+  }
+}
+@container (max-width:900px) {
+  .home3d-panel {
+    top: 130px;
+    max-height: calc(100% - 149px);
+  }
+}
+@container (max-width:480px) {
+  .home3d-panel {
+    top: 162px;
+    max-height: calc(100% - 275px);
+  }
+}

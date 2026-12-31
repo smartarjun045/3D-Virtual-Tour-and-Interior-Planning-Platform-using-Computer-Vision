@@ -1,3 +1,4 @@
+import { defaultArt } from './gallery'
 import { useEffect, useRef, useState } from 'react'
 import { studio, type Palette } from './interior'
 import {
@@ -45,12 +46,15 @@ export default function ThreeFloorplannerViewer({
   const [id, select] = useState('')
   const [error, setError] = useState(false)
   const [room, setRoom] = useState(walk && bp?.rooms.length ? 0 : -1)
+  const [immersive, setImmersive] = useState(false)
+  const [detail, setDetail] = useState(() => window.innerWidth >= 740)
   const [evening, setEvening] = useState(false)
   useEffect(() => {
     if (!bp || !canvas.current) return
     try {
       const instance = studio(canvas.current, bp, select)
       engine.current = instance
+      setDetail(instance.quality(detail))
       return () => {
         instance.dispose()
         engine.current = null
@@ -81,6 +85,16 @@ export default function ThreeFloorplannerViewer({
         id: 'floor' + i,
         name: r.name + ' · Floor',
         styles: ['Oak', 'Stone', 'Plain'],
+      },
+      {
+        id: 'art' + i,
+        name: r.name + ' · Wall art',
+        styles: [
+          defaultArt(r),
+          ...['Landscape', 'Abstract', 'None'].filter(
+            (style) => style !== defaultArt(r),
+          ),
+        ],
       },
       {
         id: 'light' + i,
@@ -123,7 +137,15 @@ export default function ThreeFloorplannerViewer({
     onMoveFurniture?.(id, [x + dx, y, z + dz], (item.rotation || 0) + angle)
   }
   return (
-    <div className="home3d">
+    <div className={immersive ? 'home3d immersive' : 'home3d'}>
+      {immersive && (
+        <button
+          className="show-home-controls"
+          onClick={() => setImmersive(false)}
+        >
+          Show controls
+        </button>
+      )}
       <canvas
         ref={canvas}
         tabIndex={0}
@@ -148,7 +170,13 @@ export default function ThreeFloorplannerViewer({
         <select
           aria-label="Customize"
           value={target ? id : ''}
-          onChange={(e) => select(e.target.value)}
+          onChange={(e) => {
+            const selected = e.target.value
+            const object = furnitureList.find((f) => f.id === selected)
+            const index = bp.rooms.findIndex((r) => r.name === object?.roomType)
+            if (room >= 0 && index >= 0 && room !== index) setRoom(index)
+            select(selected)
+          }}
         >
           <option value="">Customize</option>
           {targets.map((t) => (
@@ -161,6 +189,21 @@ export default function ThreeFloorplannerViewer({
           {evening ? 'Daylight' : 'Dusk'}
         </button>
         <button onClick={() => engine.current?.view(room)}>Recenter</button>
+        <button
+          aria-pressed={detail}
+          title="Ambient occlusion when stationary"
+          onClick={() => setDetail(engine.current?.quality(!detail) ?? false)}
+        >
+          {detail ? 'High detail' : 'Standard'}
+        </button>
+        <button
+          onClick={() => {
+            select('')
+            setImmersive(true)
+          }}
+        >
+          Hide controls
+        </button>
         <button
           onClick={(e) => {
             if (document.fullscreenElement) void document.exitFullscreen()
