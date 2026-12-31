@@ -2,7 +2,7 @@
 
 ## Explore the 3D design studio
 
-Choose **Enter 3D home** on the homepage to open an editable sample without signing in. Changes to the sample stay in the current browser. Choose **Export** in the viewer to download a 1920 × 1080 JPG or a first-person walkthrough video that spends 8–10 seconds in each room.
+Choose **Enter 3D home** on the homepage to open an editable sample without signing in. Changes to the sample stay in the current browser. Choose **Export** in the viewer to download a 1920 × 1080 JPG or a first-person walkthrough video that spends 8–10 seconds in each room. Video export uses a fixed 30 fps timeline at 1920 × 1080 with a 0.35-second transition between rooms. Keep the viewer open until the download starts. Export time depends on the device. Use a WebCodecs-capable browser over HTTPS or localhost (H.264 MP4 or VP8 WebM).
 
 [Living room](public/tours/living.webp) · [Bedroom](public/tours/bedroom.webp) · [Kitchen](public/tours/kitchen.webp) · [Dusk](public/tours/night.webp) · [Complete plan](public/tours/plan.webp)
 

@@ -63,7 +63,7 @@ with sync_playwright() as pw:
   assert pic.convert('L').getextrema()[1]-pic.convert('L').getextrema()[0]>75
  print('Image export passed')
  btn('Export')
- with p.expect_download() as clip:
+ with p.expect_download(timeout=1800000) as clip:
   menu('Download video')
  assert clip.value.suggested_filename.endswith(('.webm','.mp4'))
  assert Path(clip.value.path()).stat().st_size>10000
@@ -76,10 +76,12 @@ with sync_playwright() as pw:
   })
   video.src=URL.createObjectURL(window.recordedVideoBlob)
   await metadata
+  const dimensions=[video.videoWidth,video.videoHeight]
   video.playbackRate=8
   await video.play()
-  await new Promise(resolve=>setTimeout(resolve,8000))
+  await Promise.race([new Promise(resolve=>video.onended=resolve),new Promise(resolve=>setTimeout(resolve,60000))])
   return {
+   dimensions,
    currentTime:video.currentTime,
    duration:video.duration,
    playbackRate:video.playbackRate,
@@ -88,7 +90,10 @@ with sync_playwright() as pw:
    networkState:video.networkState
   }
  }""")
- assert duration['ended'] and duration['currentTime']>0,duration
+ assert duration['dimensions']==[1920,1080],duration
+ assert duration['ended'] and abs(duration['currentTime']-duration['duration'])<0.1,duration
+ # The default plan has 5 area-weighted shots and four 350 ms cuts.
+ assert room_count==5 and abs(duration['duration']-44.443)<1/30,duration
  print(f'Video export passed ({room_count} rooms, {duration["currentTime"]:.1f}s)')
  p.get_by_label('Search furniture').fill('Full Bed')
  assert p.locator('.coll-grid button').count()==1

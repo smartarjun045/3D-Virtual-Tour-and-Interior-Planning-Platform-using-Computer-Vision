@@ -314,7 +314,6 @@ export function studio(
   const keys = new Set<string>()
   let frame = 0,
     settleTimer = 0,
-    videoFrame = 0,
     last = 0,
     disposed = false,
     recording = false,
@@ -867,6 +866,7 @@ export function studio(
     }
   }
   const resize = new ResizeObserver(() => {
+    if(recording)return
     const w = canvas.clientWidth,
       h = canvas.clientHeight
     if (!w || !h) return
@@ -1098,21 +1098,9 @@ export function studio(
       ),
     )
   }
-  function video() {
+  async function video(progress: (percent: number) => void = () => {}) {
     if (canvas.dataset.materials !== 'ready')
       throw Error('Materials are still loading. Please try again shortly.')
-    if (
-      typeof MediaRecorder === 'undefined' ||
-      typeof canvas.captureStream !== 'function'
-    )
-      throw Error('Video export is not supported in this browser.')
-    const mimeType = [
-      'video/webm;codecs=vp9',
-      'video/webm;codecs=vp8',
-      'video/webm',
-      'video/mp4',
-    ].find((type) => MediaRecorder.isTypeSupported(type))
-    if (!mimeType) throw Error('This browser does not support video export.')
     if (recording) throw Error('A video export is already in progress.')
     const shots = plan.rooms.map((_, index) => roomSpot(index))
     if (!shots.length || shots.some((shot) => !shot.valid))
@@ -1120,25 +1108,12 @@ export function studio(
 
     const size = renderer.getSize(new T.Vector2())
     const ratio = renderer.getPixelRatio()
-    const aspect = camera.aspect
-    const position = camera.position.clone()
-    const quaternion = camera.quaternion.clone()
-    const fov = camera.fov
-    const startYaw = yaw
-    const startPitch = pitch
-    const wasWalking = walking
     const enabled = controls.enabled
     const pointerEvents = canvas.style.pointerEvents
     const wasCeilingVisible = ceiling.visible
     const wasGardenVisible = garden.visible
-    const wasModelVisible = model.visible
-    const wasSunVisible = sun.visible
-    const wasSkyVisible = sky.visible
-    const background = scene.background
-    const chunks: Blob[] = []
-    let stream: MediaStream | undefined
-    let recorder: MediaRecorder | undefined
-    let finished = false
+    const controller = new AbortController()
+    cancelVideo = () => controller.abort()
     const areas = plan.rooms.map(({ polygon }) => {
       let area = 0
       polygon.forEach(([x, z], index) => {
@@ -1157,11 +1132,6 @@ export function studio(
           )
         : 9000,
     )
-    const cutDuration = 350
-    const totalDuration =
-      roomDurations.reduce((total, duration) => total + duration, 0) +
-      cutDuration * (shots.length - 1)
-
     recording = true
     keys.clear()
     controls.enabled = false
@@ -1170,129 +1140,36 @@ export function studio(
     frame = 0
     last = 0
 
-    return new Promise<Blob>((resolve, reject) => {
-      function restore() {
+    try {
+      const { encodeTour } = await import('./tourVideo')
+      controller.signal.throwIfAborted()
+      renderer.setPixelRatio(1)
+      ceiling.visible = garden.visible = true
+      renderer.shadowMap.needsUpdate = true
+      return await encodeTour(
+        renderer,
+        scene,
+        shots.map((shot, i) => ({ ...shot, duration: roomDurations[i] })),
+        eyeHeight,
+        controller.signal,
+        progress,
+      )
+    } finally {
+      cancelVideo = undefined
+      recording = false
+      if (!disposed) {
         controls.enabled = enabled
         canvas.style.pointerEvents = pointerEvents
-        camera.position.copy(position)
-        camera.quaternion.copy(quaternion)
-        camera.aspect = aspect
-        camera.fov = fov
-        camera.updateProjectionMatrix()
-        walking = wasWalking
-        yaw = startYaw
-        pitch = startPitch
         ceiling.visible = wasCeilingVisible
         garden.visible = wasGardenVisible
-        model.visible = wasModelVisible
-        sun.visible = wasSunVisible
-        sky.visible = wasSkyVisible
-        scene.background = background
         renderer.setPixelRatio(ratio)
         renderer.setSize(size.x, size.y, false)
-        composer?.setSize(size.x, size.y)
-        stream?.getTracks().forEach((track) => track.stop())
-        recording = false
-        cancelVideo = undefined
-        if (!disposed) invalidate()
+        renderer.shadowMap.needsUpdate = true
+        resize.unobserve(canvas)
+        resize.observe(canvas)
+        invalidate()
       }
-      function finish(error?: Error, blob?: Blob) {
-        if (finished) return
-        finished = true
-        if (videoFrame) cancelAnimationFrame(videoFrame)
-        videoFrame = 0
-        if (recorder?.state === 'recording') recorder.stop()
-        restore()
-        if (error) reject(error)
-        else if (blob?.size) resolve(blob)
-        else reject(Error('Video export did not produce a file.'))
-      }
-      cancelVideo = () =>
-        finish(Error('Video export was interrupted because the viewer closed.'))
-      try {
-        renderer.setPixelRatio(1)
-        renderer.setSize(1024, 576, false)
-        if (canvas.width !== 1024 || canvas.height !== 576)
-          throw Error('Video capture is unavailable at this size on this device.')
-        walking = true
-        ceiling.visible = garden.visible = true
-        camera.aspect = 16 / 9
-        camera.fov = walkFov()
-        camera.updateProjectionMatrix()
-        composer?.setSize(1024, 576)
-        stream = canvas.captureStream(30)
-        recorder = new MediaRecorder(stream, { mimeType })
-        recorder.addEventListener('dataavailable', (event) => {
-          if (event.data.size) chunks.push(event.data)
-        })
-        recorder.addEventListener('error', () =>
-          finish(Error('Video recording failed. Try another export format.')),
-        )
-        recorder.addEventListener('stop', () =>
-          finish(undefined, new Blob(chunks, { type: mimeType })),
-        )
-        recorder.start(250)
-        const started = performance.now()
-        function capture(now: number) {
-          const elapsed = Math.min(totalDuration, now - started)
-          if (elapsed >= totalDuration) {
-            const lastShot = shots[shots.length - 1]
-            camera.position.set(lastShot.x, eyeHeight, lastShot.z)
-            yaw = lastShot.yaw + 0.75
-            pitch = 0
-            camera.rotation.set(pitch, yaw, 0, 'YXZ')
-            model.visible = wasModelVisible
-            ceiling.visible = wasCeilingVisible
-            garden.visible = wasGardenVisible
-            sun.visible = wasSunVisible
-            sky.visible = wasSkyVisible
-            scene.background = background
-            renderer.render(scene, camera)
-            recorder?.stop()
-            return
-          }
-
-          let index = 0
-          let phase = elapsed
-          while (
-            index < shots.length - 1 &&
-            phase >= roomDurations[index] + cutDuration
-          ) {
-            phase -= roomDurations[index] + cutDuration
-            index++
-          }
-          if (phase >= roomDurations[index]) {
-            model.visible = false
-            ceiling.visible = false
-            garden.visible = false
-            sun.visible = false
-            sky.visible = false
-            scene.background = new T.Color('#000000')
-            renderer.render(scene, camera)
-          } else {
-            model.visible = wasModelVisible
-            ceiling.visible = garden.visible = true
-            sun.visible = wasSunVisible
-            sky.visible = wasSkyVisible
-            scene.background = background
-            const shot = shots[index]
-            const progress = phase / roomDurations[index]
-            const eased = progress * progress * (3 - 2 * progress)
-            camera.position.set(shot.x, eyeHeight, shot.z)
-            yaw = shot.yaw - 0.75 + 1.5 * eased
-            pitch = 0
-            camera.rotation.set(pitch, yaw, 0, 'YXZ')
-          }
-          if (phase < roomDurations[index]) renderer.render(scene, camera)
-          videoFrame = requestAnimationFrame(capture)
-        }
-        videoFrame = requestAnimationFrame(capture)
-      } catch (reason) {
-        finish(
-          reason instanceof Error ? reason : Error('Video recording failed.'),
-        )
-      }
-    })
+    }
   }
   function dispose() {
     disposed = true

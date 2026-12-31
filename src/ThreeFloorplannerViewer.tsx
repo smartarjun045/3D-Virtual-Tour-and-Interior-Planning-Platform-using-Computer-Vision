@@ -95,6 +95,7 @@ export default function ThreeFloorplannerViewer({
   const [room, setRoom] = useState(walk && bp?.rooms.length ? 0 : -1)
   const [immersive, setImmersive] = useState(false)
   const [detail, setDetail] = useState(false)
+  const [percent, setPercent] = useState<number | null>(null)
   const [capturing, setCapturing] = useState(false)
   const [exportOpen, setExportOpen] = useState(false)
   const [dragActive, setDragActive] = useState(false)
@@ -148,7 +149,8 @@ export default function ThreeFloorplannerViewer({
     setCapturing(true)
     setExportOpen(false)
     try {
-      const blob = await engine.current.video()
+      setPercent(0)
+      const blob = await engine.current.video(setPercent)
       download(
         blob,
         exportVideoName(blob.type.includes('mp4') ? 'mp4' : 'webm'),
@@ -158,6 +160,7 @@ export default function ThreeFloorplannerViewer({
         e instanceof Error ? e.message : 'Unable to export the video.',
       )
     } finally {
+      setPercent(null)
       setCapturing(false)
     }
   }
@@ -472,7 +475,9 @@ export default function ThreeFloorplannerViewer({
               disabled={capturing}
               onClick={() => setExportOpen(!exportOpen)}
             >
-              {capturing ? 'Exporting…' : 'Export'}
+              {percent !== null
+                ? 'Exporting ' + percent + '%'
+                : capturing ? 'Exporting…' : 'Export'}
             </button>
             {exportOpen && (
               <div className="export-menu" role="menu" aria-label="Export home">
@@ -482,7 +487,7 @@ export default function ThreeFloorplannerViewer({
                 </button>
                 <button role="menuitem" onClick={exportVideo}>
                   Download video
-                  <small>All rooms · 8–10 seconds per room</small>
+                  <small>1080p · 30 fps · 8–10 seconds per room</small>
                 </button>
               </div>
             )}
