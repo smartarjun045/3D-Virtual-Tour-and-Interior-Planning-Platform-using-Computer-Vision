@@ -1,11 +1,7 @@
 import React, { useState } from 'react'
 import type { Role, User } from './types'
 import { authenticateRegisteredUser, loadRegisteredUsers, saveRegisteredUser, resetUserPassword } from './data'
-import {
-  createGitHubOAuthUser,
-  triggerGoogleOAuth,
-  openGitHubOAuthPopup,
-} from './authService'
+import { triggerGoogleOAuth } from './authService'
 
 interface AuthProps {
   onSignIn: (user: User) => void
@@ -29,7 +25,6 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
   const [regRole, setRegRole] = useState<Role>('buyer')
   const [regAgreed, setRegAgreed] = useState(true)
 
-  // OAuth Interactive Prompt Modals (Real-Time Authorization)
   const [oauthModal, setOauthModal] = useState<'google' | 'github' | null>(null)
   const [oauthInput, setOauthInput] = useState('')
   const [oauthLoading, setOauthLoading] = useState(false)
@@ -140,45 +135,23 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
     }
   }
 
-  // Live Real-Time GitHub OAuth
+  // GitHub OAuth needs a server-side callback to exchange and verify the code.
   const handleGitHubClick = () => {
     setErrorMsg('')
     setSuccessMsg('')
-    try {
-      openGitHubOAuthPopup(regRole || 'builder')
-    } catch (e) {
-      console.warn('GitHub popup blocked or closed:', e)
-    }
-    setOauthModal('github')
-    setOauthInput('smartarjun045')
-    setOauthError('')
+    setErrorMsg(
+      'GitHub sign-in is unavailable because a secure server-side OAuth callback is not configured. Use Google or email for now.',
+    )
   }
 
-  // Submit Real-Time Google Authorization Modal
   const submitGoogleAuth = (e: React.FormEvent) => {
     e.preventDefault()
-    setOauthError('Google sign-in must be completed through Google. Check the OAuth client configuration and try again.')
+    setOauthError('Use the Google sign-in button to complete authorization with Google.')
   }
 
-  // Submit Real-Time GitHub Authorization Modal
-  const submitGitHubAuth = async (e: React.FormEvent) => {
+  const submitGitHubAuth = (e: React.FormEvent) => {
     e.preventDefault()
-    setOauthError('')
-    if (!oauthInput.trim()) {
-      setOauthError('Please enter your GitHub username or token.')
-      return
-    }
-    setOauthLoading(true)
-    try {
-      const user = await createGitHubOAuthUser(oauthInput.trim(), regRole || 'builder')
-      setOauthLoading(false)
-      setOauthModal(null)
-      setSuccessMsg(`GitHub profile verified for @${user.name}! Redirecting...`)
-      setTimeout(() => onSignIn(user), 450)
-    } catch (err: any) {
-      setOauthLoading(false)
-      setOauthError(err.message || 'Failed to authorize with GitHub.')
-    }
+    setOauthError('GitHub sign-in requires a secure server-side OAuth callback.')
   }
 
   return (
