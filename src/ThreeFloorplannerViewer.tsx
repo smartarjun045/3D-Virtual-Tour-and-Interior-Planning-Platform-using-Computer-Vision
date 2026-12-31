@@ -25,11 +25,33 @@ interface Props {
     newRot?: number,
   ) => void
   palette?: Palette
-  onPalette?: (value: Palette) => void
+  onPalette?: (value: Palette, commit?: boolean) => void
+  onPaletteCommit?: () => void
   walk?: boolean
 }
 
 const empty: FurnitureItemData[] = []
+function colorOnlyPaletteChanges(
+  previous: Palette,
+  next: Palette,
+): string[] | null {
+  const changed: string[] = []
+  for (const id of new Set([...Object.keys(previous), ...Object.keys(next)])) {
+    const before = previous[id]
+    const after = next[id]
+    if (before && !after) return null
+    if (before?.style !== after?.style || before?.size !== after?.size)
+      return null
+    if (!before && after && (after.style || after.size)) return null
+    const colorChanged = before?.color !== after?.color
+    const accentChanged = before?.accent !== after?.accent
+    if ((colorChanged && !after?.color) || (accentChanged && !after?.accent))
+      return null
+    if (colorChanged || accentChanged) changed.push(id)
+  }
+  return changed
+}
+
 export default function ThreeFloorplannerViewer({
   focus,
   blueprint: bp,
@@ -39,10 +61,16 @@ export default function ThreeFloorplannerViewer({
   onRemoveFurniture,
   palette,
   onPalette,
+  onPaletteCommit,
   walk,
 }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const engine = useRef<ReturnType<typeof studio> | null>(null)
+  const rendered = useRef<{
+    blueprint: typeof bp
+    furnitureList: FurnitureItemData[]
+    palette: Palette
+  } | null>(null)
   const [preview, setPreview] = useState<Palette>({})
   const finishes = palette || preview
   const [id, select] = useState('')
@@ -100,10 +128,28 @@ export default function ThreeFloorplannerViewer({
       setError(true)
     }
   }, [bp])
-  useEffect(
-    () => engine.current?.rebuild(furnitureList, finishes),
-    [bp, furnitureList, finishes],
-  )
+  useEffect(() => {
+    const previous = rendered.current
+    if (
+      previous &&
+      previous.blueprint === bp &&
+      previous.furnitureList === furnitureList &&
+      previous.palette !== finishes
+    ) {
+      const changed = colorOnlyPaletteChanges(previous.palette, finishes)
+      if (changed) {
+        for (const key of changed)
+          engine.current?.previewFinish(key, finishes[key] || {})
+      } else engine.current?.rebuild(furnitureList, finishes)
+    } else if (
+      !previous ||
+      previous.blueprint !== bp ||
+      previous.furnitureList !== furnitureList
+    ) {
+      engine.current?.rebuild(furnitureList, finishes)
+    }
+    rendered.current = { blueprint: bp, furnitureList, palette: finishes }
+  }, [bp, furnitureList, finishes])
   useEffect(() => {
     if (keepPosition.current !== room) engine.current?.view(room)
     keepPosition.current = null
@@ -177,8 +223,21 @@ export default function ThreeFloorplannerViewer({
   ]
   const target = targets.find((t) => t.id === id)
   const finish = finishes[id] || {}
-  function change(patch: Finish) {
-    ;(onPalette || setPreview)({ ...finishes, [id]: { ...finish, ...patch } })
+  function publishPalette(next: Palette, commit = false) {
+    if (onPalette) onPalette(next, commit)
+    else setPreview(next)
+    if (commit) onPaletteCommit?.()
+  }
+  function change(patch: Finish, commit = false) {
+    const nextFinish = { ...finish, ...patch }
+    const next = { ...finishes, [id]: nextFinish }
+    if (
+      Object.keys(patch).every((key) => key === 'color' || key === 'accent')
+    ) {
+      engine.current?.previewFinish(id, nextFinish)
+      rendered.current = { blueprint: bp, furnitureList, palette: next }
+    }
+    publishPalette(next, commit)
   }
   function move(dx: number, dz: number, angle = 0) {
     if (!item?.position) return
@@ -316,7 +375,7 @@ export default function ThreeFloorplannerViewer({
                 value={
                   finish.style || (item ? initial(item) : target.styles[0])
                 }
-                onChange={(e) => change({ style: e.target.value })}
+                onChange={(e) => change({ style: e.target.value }, true)}
               >
                 {target.styles.map((t) => (
                   <option key={t}>{t}</option>
@@ -329,7 +388,8 @@ export default function ThreeFloorplannerViewer({
             <input
               type="color"
               value={finish.color || '#d2b99f'}
-              onChange={(e) => change({ color: e.target.value })}
+              onInput={(e) => change({ color: e.currentTarget.value })}
+              onBlur={onPaletteCommit}
             />
           </label>
           <div>
@@ -350,7 +410,7 @@ export default function ThreeFloorplannerViewer({
                   height: 26,
                   border: '1px solid #ffffff50',
                 }}
-                onClick={() => change({ color })}
+                onClick={() => change({ color }, true)}
               />
             ))}
           </div>
@@ -361,7 +421,8 @@ export default function ThreeFloorplannerViewer({
                 <input
                   type="color"
                   value={finish.accent || '#fff5e4'}
-                  onChange={(e) => change({ accent: e.target.value })}
+                  onInput={(e) => change({ accent: e.currentTarget.value })}
+                  onBlur={onPaletteCommit}
                 />
               </label>
               <label>
@@ -374,6 +435,8 @@ export default function ThreeFloorplannerViewer({
                   step=".05"
                   value={finish.size || 1}
                   onChange={(e) => change({ size: +e.target.value })}
+                  onPointerUp={onPaletteCommit}
+                  onBlur={onPaletteCommit}
                 />
               </label>
               <div>
@@ -396,7 +459,7 @@ export default function ThreeFloorplannerViewer({
               onClick={() => {
                 const next = { ...finishes }
                 delete next[id]
-                ;(onPalette || setPreview)(next)
+                publishPalette(next, true)
               }}
             >
               Reset finish

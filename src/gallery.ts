@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { block } from './furnish'
+import { markFinishRole } from './finishMaterials'
 import type { FloorplannerRoom } from './geminiService'
 
 export function defaultArt(room: FloorplannerRoom) {
@@ -20,6 +21,7 @@ export function gallery(style: string, color: string, frame: T.Material) {
     clay = ink('#b87557'),
     lake = ink(color),
     pine = ink('#243f38')
+  markFinishRole(lake, 'color')
   for (let i = -1; i <= 1; i++) {
     const panel = new T.Group()
     group.add(panel)

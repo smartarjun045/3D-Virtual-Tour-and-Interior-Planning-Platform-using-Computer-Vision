@@ -1,6 +1,7 @@
 import { atelier, isAtelier } from './atelier'
 import type { HomeAssets } from './homeMaterials'
 import * as THREE from 'three'
+import { markFinishRole } from './finishMaterials'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 export interface FurnitureItemData {
   id: string
@@ -863,20 +864,29 @@ export function furnish(
 ) {
   const style = finish.style || initial(item)
   const primary = finish.color
-  const wood = new THREE.MeshStandardMaterial({
-    color: finish.accent || '#885835',
-    map: grain,
-  })
-  const linen = new THREE.MeshStandardMaterial({
-    color: primary || '#657b73',
-    map: fabric,
-    bumpMap: fabric,
-    bumpScale: 0.008,
-  })
-  const ivory = new THREE.MeshStandardMaterial({
-    color: finish.accent || '#fff5e4',
-    map: fabric,
-  })
+  const wood = markFinishRole(
+    new THREE.MeshStandardMaterial({
+      color: finish.accent || '#885835',
+      map: grain,
+    }),
+    'accent',
+  )
+  const linen = markFinishRole(
+    new THREE.MeshStandardMaterial({
+      color: primary || '#657b73',
+      map: fabric,
+      bumpMap: fabric,
+      bumpScale: 0.008,
+    }),
+    'color',
+  )
+  const ivory = markFinishRole(
+    new THREE.MeshStandardMaterial({
+      color: finish.accent || '#fff5e4',
+      map: fabric,
+    }),
+    'accent',
+  )
   const brass = new THREE.MeshStandardMaterial({
     color: '#c99a58',
     metalness: 0.78,
@@ -1178,6 +1188,15 @@ export function furnish(
     first ||= m
     if (!custom && m === first && primary) m.color.set(primary)
     if (!custom && m !== first && finish.accent) m.color.set(finish.accent)
+    if (!m.userData.finishRole && !custom)
+      m.userData.finishRole = m === first ? 'color' : 'accent'
+    if (
+      custom &&
+      item.category === 'sofa' &&
+      m instanceof THREE.MeshStandardMaterial &&
+      m.color.getHex() === new THREE.Color(primary || '#677060').getHex()
+    )
+      m.userData.finishRole = 'color'
     if (
       item.category === 'table' &&
       style === 'Coffee' &&

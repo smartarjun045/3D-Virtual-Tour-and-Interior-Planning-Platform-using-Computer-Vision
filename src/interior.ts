@@ -1,6 +1,7 @@
 import { playback, sequence, type Shot } from './cinematic'
 import { gallery, defaultArt } from './gallery'
 import { loadHomeAssets } from './homeMaterials'
+import { markFinishRole } from './finishMaterials'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js'
@@ -368,8 +369,7 @@ export function studio(
         f = palette[id] || {}
       const geo = new T.ShapeGeometry(shape)
       geo.rotateX(-Math.PI / 2)
-      const floor = new T.Mesh(
-        geo,
+      const floorMaterial = markFinishRole(
         mat(
           f.color ||
             (f.style === 'Stone'
@@ -379,7 +379,9 @@ export function studio(
                 : '#d3a777'),
           f.style || 'Oak',
         ),
+        'color',
       )
+      const floor = new T.Mesh(geo, floorMaterial)
       floor.name = id
       model.add(floor)
       const lid = new T.Mesh(
@@ -389,6 +391,7 @@ export function studio(
       lid.material.side = T.BackSide
       lid.position.y = height
       lid.name = 'ceiling' + i
+      markFinishRole(lid.material, 'color')
       lid.castShadow = true
       lid.material.shadowSide = T.DoubleSide
       ceiling.add(lid)
@@ -406,10 +409,12 @@ export function studio(
           const fill = new T.PointLight(light.color || 0xffdfb4, 1, 5.2, 1.75)
           fill.position.y = light.style === 'Pendant' ? -0.74 : -0.23
           fill.userData.ceilingLight = true
+          fill.userData.finishRole = 'color'
           lamp.add(fill)
         }
-        const shade = mat(light.color || '#ffe4b2')
+        const shade = markFinishRole(mat(light.color || '#ffe4b2'), 'color')
         shade.emissive.copy(shade.color).multiplyScalar(0.65)
+        shade.userData.finishEmissive = 0.65
         if (light.style === 'Pendant') {
           block(lamp, metal, 0.016, 0.44, 0.016, 0, -0.22, 0)
           const bulb = new T.Mesh(new T.SphereGeometry(0.185, 32, 16), shade)
@@ -496,6 +501,7 @@ export function studio(
         f.color || '#ece3d5',
         f.style === 'Timber' ? 'grain' : 'Plaster',
       )
+      markFinishRole(paint, 'color')
       block(wall, slab, length, 0.12, d + 0.26, length / 2, -0.065, 0)
       const cap = block(
         ceiling,
@@ -556,9 +562,9 @@ export function studio(
         wall.add(frame)
         frame.position.x = at
         const spec = palette[frame.name] || {}
-        const finish = mat(
-          spec.color || (door ? '#916342' : '#534e47'),
-          'grain',
+        const finish = markFinishRole(
+          mat(spec.color || (door ? '#916342' : '#534e47'), 'grain'),
+          'color',
         )
         for (const s of [-1, 1])
           block(
@@ -652,7 +658,10 @@ export function studio(
               : -1
             curtain.position.z = side * (d / 2 + 0.16)
             block(curtain, metal, w + 0.6, 0.035, 0.035, 0, 2.61, 0)
-            const drape = mat(cloth.color || '#dbc5a6', 'fabric')
+            const drape = markFinishRole(
+              mat(cloth.color || '#dbc5a6', 'fabric'),
+              'color',
+            )
             drape.side = T.DoubleSide
             for (const s of [-1, 1]) {
               const width =
@@ -730,6 +739,40 @@ export function studio(
       view(near)
     }
     renderer.shadowMap.needsUpdate = true
+    invalidate()
+  }
+
+  function previewFinish(id: string, finish: Finish) {
+    const roots = [model.getObjectByName(id), ceiling.getObjectByName(id)]
+    for (const root of roots) {
+      root?.traverse((object) => {
+        if (
+          object instanceof T.PointLight &&
+          object.userData.finishRole === 'color' &&
+          finish.color
+        )
+          object.color.set(finish.color)
+        if (!(object instanceof T.Mesh)) return
+        const materials = Array.isArray(object.material)
+          ? object.material
+          : [object.material]
+        for (const material of materials) {
+          const role = material.userData.finishRole
+          const color =
+            role === 'color'
+              ? finish.color
+              : role === 'accent'
+                ? finish.accent
+                : undefined
+          if (!color || !(material instanceof T.MeshStandardMaterial)) continue
+          material.color.set(color)
+          if (typeof material.userData.finishEmissive === 'number')
+            material.emissive
+              .copy(material.color)
+              .multiplyScalar(material.userData.finishEmissive)
+        }
+      })
+    }
     invalidate()
   }
 
@@ -1127,6 +1170,7 @@ export function studio(
     pauseTour,
     manual,
     rebuild,
+    previewFinish,
     view,
     key,
     light,

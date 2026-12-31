@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
+import { markFinishRole } from './finishMaterials'
 export { isAtelier } from './additions'
 import type { Finish } from './furnish'
 
@@ -23,15 +24,33 @@ export function atelier(
       metalness,
       map: map || null,
     })
-  const wood = mat(finish.color || '#b98960', 0.55, 0, grain),
-    metal = mat(finish.accent || '#c09963', 0.26, 0.84),
+  const wood = markFinishRole(
+      mat(finish.color || '#b98960', 0.55, 0, grain),
+      'color',
+    ),
+    metal = markFinishRole(
+      mat(finish.accent || '#c09963', 0.26, 0.84),
+      'accent',
+    ),
     ink = mat('#29272a', 0.36, 0.52)
-  const cloth = mat(finish.color || '#a75539', 0.89, 0, fabric),
-    trim = mat(finish.accent || '#f2ddba', 0.8, 0, fabric)
-  const enamel = mat(finish.color || '#ccd0c8', 0.31, 0.42),
+  const cloth = markFinishRole(
+      mat(finish.color || '#a75539', 0.89, 0, fabric),
+      'color',
+    ),
+    trim = markFinishRole(
+      mat(finish.accent || '#f2ddba', 0.8, 0, fabric),
+      'accent',
+    )
+  const enamel = markFinishRole(
+      mat(finish.color || '#ccd0c8', 0.31, 0.42),
+      'color',
+    ),
     glass = mat('#16252c', 0.1, 0.57),
     porcelain = mat('#eee7d0', 0.17)
-  const stoneTop = mat(finish.accent || '#fcf3e3', 0.25, 0, stone)
+  const stoneTop = markFinishRole(
+    mat(finish.accent || '#fcf3e3', 0.25, 0, stone),
+    'accent',
+  )
   type M = T.Material
   function add(geo: T.BufferGeometry, m: M, x: number, y: number, z: number) {
     const obj = new T.Mesh(geo, m)

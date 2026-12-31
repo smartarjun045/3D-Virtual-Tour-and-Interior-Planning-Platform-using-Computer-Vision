@@ -1,7 +1,7 @@
 import { Collection, schemes, finishFor, type Scheme } from './Collection'
 import type { Finish } from './furnish'
 import type { Palette } from './interior'
-import { useEffect, useState, useMemo } from 'react'
+import { useEffect, useRef, useState, useMemo } from 'react'
 import ThreeFloorplannerViewer, {
   FurnitureItemData,
 } from './ThreeFloorplannerViewer'
@@ -485,6 +485,7 @@ export default function BlueprintEditor({
   const [palette, setPalette] = useState<Palette>(
     saved?.palette || initialPalette || {},
   )
+  const paletteEditing = useRef(false)
   const [furnitureList, setFurnitureList] = useState<FurnitureItemData[]>(
     () => {
       if (saved) return saved.items
@@ -741,9 +742,16 @@ export default function BlueprintEditor({
       blueprint={parsedBlueprint}
       furnitureList={furnitureList}
       palette={palette}
-      onPalette={(colors) => {
-        checkpoint()
+      onPalette={(colors, commit) => {
+        if (!paletteEditing.current) {
+          checkpoint()
+          paletteEditing.current = true
+        }
         setPalette(colors)
+        if (commit) paletteEditing.current = false
+      }}
+      onPaletteCommit={() => {
+        paletteEditing.current = false
       }}
       onMoveFurniture={move}
       onRemoveFurniture={remove}
