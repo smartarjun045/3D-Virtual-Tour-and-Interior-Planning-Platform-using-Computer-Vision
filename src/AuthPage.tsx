@@ -134,7 +134,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
             </button>
           )}
 
-          <p className="local-warning">Designs are private. Only approved listings appear in Explore.</p>
+          <p className="local-warning">Project admins, use your verified Google or GitHub account.</p>
           {/* Mode Switcher Tabs */}
           <div style={{
             display: 'flex',
@@ -181,7 +181,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
           </div>
 
           {/* Real-Time OAuth Buttons (Google & GitHub) */}
-          <div style={{ display: 'flex', gap: '12px', marginBottom: '18px' }}>
+          <div className="provider-buttons" style={{ display: 'flex', gap: '12px', marginBottom: '18px' }}>
             <button
               type="button"
               onClick={handleGoogleClick}

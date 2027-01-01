@@ -72,7 +72,14 @@ class TestGitHubAuth(unittest.TestCase):
         self.assertIn("could not be verified", response.text)
 
     def test_callback_exchanges_code_and_posts_verified_profile(self):
-        self.client.get("/api/auth/github/start?role=owner")
+        self.check_callback("owner")
+
+    def test_verified_project_owner_overrides_buyer_selection(self):
+        with patch.dict(os.environ, ADMIN_GITHUB_ID="123"):
+            self.check_callback("admin", "buyer")
+
+    def check_callback(self, expected_role, selected_role="owner"):
+        self.client.get("/api/auth/github/start?role=" + selected_role)
         state_cookie = self.client.cookies.get("github_oauth_state")
         state = state_cookie.split(".", 1)[0]
 
@@ -106,7 +113,7 @@ class TestGitHubAuth(unittest.TestCase):
         self.assertIn('"token":', response.text)
         self.assertIn('"provider":"github"', response.text)
         self.assertIn('"email":"planner@example.test"', response.text)
-        self.assertIn('"role":"owner"', response.text)
+        self.assertIn(f'"role":"{expected_role}"', response.text)
         self.assertIn("smartestate:github-auth", response.text)
         self.assertNotIn("server-only-token", response.text)
         client.post.assert_awaited_once()

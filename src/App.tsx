@@ -27,7 +27,7 @@ const navForRole: Record<Role, { page: Page; label: string; icon: string }[]> = 
 
 const pageTitles: Partial<Record<Page, { eyebrow: string; title: string }>> = {
   dashboard: { eyebrow: 'WORKSPACE', title: 'Welcome' }, upload: { eyebrow: 'NEW LISTING', title: 'Turn a plan into an experience' },
-  explore: { eyebrow: 'DISCOVER', title: 'Find the space that fits' }, calculator: { eyebrow: 'FINANCE', title: 'Plan your purchase' }, admin: { eyebrow: 'ADMINISTRATION', title: 'Keep the marketplace trusted' },
+  explore: { eyebrow: 'DISCOVER', title: 'Find the space that fits' }, calculator: { eyebrow: 'FINANCE', title: 'Plan your purchase' }, admin: { eyebrow: '', title: 'Property approvals' },
   import: { eyebrow: 'FLOOR PLAN IMPORT', title: 'Bring your floor plan to life' }, advisor: { eyebrow: 'INTERIOR DESIGN ADVISOR', title: 'Design with smart suggestions' },
   auth: { eyebrow: 'AUTHENTICATION', title: '3D Interior Planning Platform' },
 }
@@ -193,7 +193,7 @@ function App() {
     if (page === 'home') return (
       <Showcase enter={() => proceed('sample')} login={() => proceed(null)}
         join={() => proceed(null, 'register')} upload={() => proceed('import')}
-        signedIn={!!user} analysis={<InteriorMetricsPreview/>}/>
+        signedIn={!!user} admin={user?.role==='admin'} analysis={<InteriorMetricsPreview/>}/>
     )
     if (!user || page === 'auth') return (
       <AuthPage onSignIn={signIn} initialMode={authMode} onClose={home}/>
@@ -201,7 +201,7 @@ function App() {
     if (page === 'sample') return (
       <section className="demo-space">
         <header className="show-head">
-          <button onClick={home}>← Home</button><Wordmark/>
+          <button onClick={home}>← Home</button>{user.role==='admin' ? <button className="admin-link" onClick={()=>setPage('admin')}>Admin</button> : <Wordmark/>}
           <button className="forest" onClick={() => proceed('import')}>Import plan ↗︎</button>
         </header>
         <div className="demo-title"><span>Sample residence</span><small>Private to your account</small></div>
@@ -287,13 +287,13 @@ function Sidebar({ user, page, onNavigate, onLogin, onSignOut }: { user: User | 
   ]
   return <aside className="sidebar"><button className="brand-home" onClick={()=>onNavigate("home")} aria-label="Home"><Brand inverse /></button>
     <nav>{items.map(item => <button key={item.page} className={page === item.page ? 'nav-item active' : 'nav-item'} onClick={() => onNavigate(item.page)}><b>{item.icon}</b>{item.label}</button>)}</nav>
-    <div className="sidebar-bottom">{user ? <><div className="profile-mini"><span className="avatar" style={{ overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{user.avatar ? <img src={user.avatar} alt={user.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : user.initials}</span><div><strong>{user.name}</strong><small>{user.role} {user.provider ? `(${user.provider})` : ''}</small></div></div><button className="text-button subtle" onClick={onSignOut}>Sign out <span>→</span></button></> : <button className="button wide" onClick={onLogin}>Sign in</button>}</div>
+    <div className="sidebar-bottom">{user ? <><div className="profile-mini"><span className="avatar" style={{ overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{user.avatar ? <img src={user.avatar} alt={user.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : user.initials}</span><div><strong>{user.name}</strong><small>{user.role==='admin' ? 'Admin · Project owner' : user.role} {user.provider ? `(${user.provider})` : ''}</small></div></div><button className="text-button subtle" onClick={onSignOut}>Sign out <span>→</span></button></> : <button className="button wide" onClick={onLogin}>Sign in</button>}</div>
   </aside>
 }
 
 function Topbar({ user, page, onNavigate, onLogin,onSignOut }: { onSignOut:()=>void;user: User | null; page: Page; onNavigate: (p: Page) => void; onLogin: () => void }) {
   const title = pageTitles[page]
-  return <header className="topbar"><div>{title && <><p className="eyebrow">{title.eyebrow}</p><h1>{title.title}{page === 'dashboard' && user ? `, ${user.name.split(' ')[0]}` : ''}</h1></>}</div><div className="top-actions"><button className="mobile-exit" onClick={onSignOut}>Sign out</button><select className="mobile-route" aria-label="Navigate" value={page} onChange={e=>onNavigate(e.target.value as Page)}><option value="home">Home</option>{user&&navForRole[user.role].map(item=><option value={item.page} key={item.page}>{item.label}</option>)}{user&&!navForRole[user.role].some(i=>i.page===page)&&<option value={page}>{page}</option>}</select><button className="text-button" onClick={()=>onNavigate('home')}>Home</button>{user ? <button className="avatar top-avatar" style={{ overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }} onClick={() => onNavigate('dashboard')}>{user.avatar ? <img src={user.avatar} alt={user.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : user.initials}</button> : <button className="button small" onClick={onLogin}>Sign in</button>}</div></header>
+  return <header className="topbar"><div>{user?.role==='admin' && <button className="admin-link" onClick={()=>onNavigate('admin')}>Admin · Project owner</button>}{title && <><p className="eyebrow">{title.eyebrow}</p><h1>{title.title}{page === 'dashboard' && user ? `, ${user.name.split(' ')[0]}` : ''}</h1></>}</div><div className="top-actions"><button className="mobile-exit" onClick={onSignOut}>Sign out</button><select className="mobile-route" aria-label="Navigate" value={page} onChange={e=>onNavigate(e.target.value as Page)}><option value="home">Home</option>{user&&navForRole[user.role].map(item=><option value={item.page} key={item.page}>{item.label}</option>)}{user&&!navForRole[user.role].some(i=>i.page===page)&&<option value={page}>{page}</option>}</select><button className="text-button" onClick={()=>onNavigate('home')}>Home</button>{user ? <button className="avatar top-avatar" style={{ overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }} onClick={() => onNavigate(user.role==='admin'?'admin':'dashboard')}>{user.avatar ? <img src={user.avatar} alt={user.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : user.initials}</button> : <button className="button small" onClick={onLogin}>Sign in</button>}</div></header>
 }
 
 function InteriorMetricsPreview() { return <ModelMetrics /> }

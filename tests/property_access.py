@@ -86,7 +86,12 @@ with (
         ],
     )
     admin.reload()
-    admin.locator(".mast .solid", has_text="Workspace").click()
+    admin.set_viewport_size({"width":390,"height":844})
+    admin.locator(".mast .solid", has_text="Admin").click()
+    admin.locator(".topbar .admin-link",has_text="Admin · Project owner").wait_for()
+    assert admin.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    admin.set_viewport_size({"width":1400,"height":860})
+    admin.locator(".profile-mini",has_text="Admin · Project owner").wait_for()
     admin.locator("article", has_text="Test Estate").get_by_text(
         "Review submission"
     ).click()

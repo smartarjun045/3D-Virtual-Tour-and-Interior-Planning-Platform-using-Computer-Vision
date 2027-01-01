@@ -33,12 +33,14 @@ export default function Showcase({
   join,
   upload,
   signedIn,
+  admin,
 }: {
   enter: (product?: number) => void
   login: () => void
   join: () => void
   upload: () => void
   signedIn: boolean
+  admin: boolean
   analysis: React.ReactNode
 }) {
   const [slide, setSlide] = useState(0)
@@ -63,7 +65,7 @@ export default function Showcase({
         </nav>
         {!signedIn && <button onClick={login}>Sign in</button>}
         <button className="solid" onClick={join}>
-          {signedIn ? 'Workspace' : 'Get started'} ↗︎
+          {admin ? 'Admin' : signedIn ? 'Workspace' : 'Get started'} ↗︎
         </button>
       </header>
       <section id="tour" aria-label="Sample home">
@@ -289,7 +291,7 @@ export default function Showcase({
             3D view stay in sync as the design takes shape.
           </p>
           <button className="guide-cta" onClick={join}>
-            {signedIn ? 'Open your workspace' : 'Start planning'} <span>↗</span>
+            {admin ? 'Open admin workspace' : signedIn ? 'Open your workspace' : 'Start planning'} <span>↗</span>
           </button>
         </div>
       </section>

@@ -1192,3 +1192,25 @@ button:focus-visible {
     transform: none;
   }
 }
+
+.topbar .admin-link, .show-head .admin-link {
+  display: inline-flex;
+  align-items: center;
+  background: #dcece2;
+  color: #123f31;
+  border: 1px solid #b7d6c5;
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 700;
+}
+.topbar:has(.admin-link) { height: auto; flex-wrap: wrap; gap: 10px; }
+.topbar .eyebrow:empty { display: none; }
+.profile-mini > div { min-width: 0; overflow-wrap: anywhere; }
+.account-wrap > div:last-child { min-width: 0; }
+.account-shell .provider-buttons { flex-wrap: wrap; }
+.account-shell .provider-buttons button { flex-basis: 188px !important; }
+@media (max-width: 1000px) {
+  .account-shell .account-wrap { grid-template-columns: minmax(0, 1fr); max-width: 560px; }
+  .account-shell .account-image { display: none; }
+}
