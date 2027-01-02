@@ -371,6 +371,20 @@ class EmailReset(Base):
     proof = Column(String, unique=True)
 
 
+class ResetTicket(Base):
+    """One verified reset per mailbox, independent of unverified resend requests."""
+    __tablename__ = "planner_reset_tickets"
+    mailbox = Column(String, primary_key=True)
+    proof = Column(String, nullable=False, unique=True)
+    expires = Column(Integer, nullable=False)
+    targets = Column(JSON, nullable=False)
+
+
+def clear_recovery(db, mailbox):
+    db.execute(delete(EmailReset).where(EmailReset.mailbox == mailbox))
+    db.execute(delete(ResetTicket).where(ResetTicket.mailbox == mailbox))
+
+
 class ResetEmail(Strict):
     email: str = Field(max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
@@ -398,7 +412,7 @@ def otp_provider(email, code=None):
     base = os.environ["RECOVERY_AUTH_URL"].rstrip("/")
     headers = {"Origin": os.getenv("RENDER_EXTERNAL_URL", "https://smartestate-floorplan-api.onrender.com").rstrip("/")}
     try:
-        with httpx.Client(timeout=12, headers=headers) as client:
+        with httpx.Client(timeout=12, headers=headers, transport=httpx.HTTPTransport(retries=1)) as client:
             if code is None:
                 response = client.post(base + "/email-otp/send-verification-otp",
                                        json={"email": email, "type": "sign-in"})
@@ -440,7 +454,7 @@ def request_reset(data: ResetEmail, tasks: BackgroundTasks, db: Session = Depend
     # Return the same response for unknown addresses and throttled requests.
     reply = {"ok": True}
     row = db.get(EmailReset, mailbox, with_for_update=True)
-    if row and (row.sent + 60 > now or (row.proof and row.expires > now)):
+    if row and row.sent + 60 > now:
         return reply
     targets = reset_targets(db, email)
     if not targets:
@@ -448,6 +462,9 @@ def request_reset(data: ResetEmail, tasks: BackgroundTasks, db: Session = Depend
     if not row:
         row = EmailReset(mailbox=mailbox)
         db.add(row)
+    if row.proof and row.expires > now:
+        # Preserve an in-flight ticket issued by the previous release.
+        db.merge(ResetTicket(mailbox=mailbox, proof=row.proof, expires=row.expires, targets=row.targets))
     row.sent, row.expires, row.attempts = now, now + 300, 3
     row.proof, row.targets = None, targets
     try:
@@ -471,7 +488,10 @@ def verify_reset(data: ResetCode, db: Session = Depends(session)):
         db.commit()
         raise invalid
     ticket = secrets.token_urlsafe(32)
-    row.proof, row.expires = digest(ticket), int(time.time()) + 300
+    # Only another verified code supersedes an existing ticket.
+    db.merge(ResetTicket(mailbox=row.mailbox, proof=digest(ticket),
+                         expires=int(time.time()) + 300, targets=row.targets))
+    row.attempts = row.expires = 0
     choices = [{"id": key, "kind": kind} for key, kind in row.targets.items()]
     db.commit()
     return {"ticket": ticket, "choices": choices}
@@ -479,9 +499,16 @@ def verify_reset(data: ResetCode, db: Session = Depends(session)):
 
 @router.post("/reset/finish")
 def finish_reset(data: ResetFinish, db: Session = Depends(session)):
-    row = db.scalar(select(EmailReset).where(EmailReset.proof == digest(data.ticket)).with_for_update())
+    proof = digest(data.ticket)
+    mailbox = db.scalar(select(ResetTicket.mailbox).where(ResetTicket.proof == proof))
+    if mailbox:
+        # Acquire locks in the same order as verification.
+        db.get(EmailReset, mailbox, with_for_update=True)
+        row = db.get(ResetTicket, mailbox, with_for_update=True)
+    else:
+        row = db.scalar(select(EmailReset).where(EmailReset.proof == proof).with_for_update())
     invalid = HTTPException(400, "Verification expired. Request a new code.")
-    if not row or row.expires <= time.time() or data.account not in row.targets:
+    if not row or row.proof != proof or row.expires <= time.time() or data.account not in row.targets:
         raise invalid
     account = db.get(Account, data.account, with_for_update=True)
     if not account or digest(account.email.lower()) != row.mailbox:
@@ -513,7 +540,7 @@ def finish_reset(data: ResetFinish, db: Session = Depends(session)):
         account.password = passwords.hash(password)
     db.execute(delete(Login).where(Login.user_id.in_(ids)))
     db.execute(delete(SetupGrant).where(SetupGrant.account.in_(ids)))
-    db.delete(row)
+    clear_recovery(db, row.mailbox)
     db.commit()
     return {"ok": True}
 
@@ -528,7 +555,7 @@ def recover(data: NewPassword, authorization: str = Header(""),
     if not account:
         raise HTTPException(403, "No password account for this address. Continue with Google instead.")
     consume_grant(db, account.id, authorization)
-    db.execute(delete(EmailReset).where(EmailReset.mailbox == digest(email)))
+    clear_recovery(db, digest(email))
     if (not data.password.strip() or len(set(data.password)) == 1
             or data.password.lower() == email or matches(account.password, data.password)):
         raise HTTPException(400, "Choose a different password.")
@@ -570,7 +597,7 @@ def save_password(data: PasswordSetup, authorization: str = Header(""),
     ):
         raise HTTPException(400, f"Choose a unique password of {PASSWORD_MIN} to 256 characters.")
     consume_grant(db, user.id, authorization)
-    db.execute(delete(EmailReset).where(EmailReset.mailbox == digest(email)))
+    clear_recovery(db, digest(email))
     cred = db.get(AdminPassword, user.id, with_for_update=True)
     if not cred:
         cred = AdminPassword(account=user.id)

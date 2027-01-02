@@ -406,3 +406,64 @@ class TestWorkspace(TestCase):
                     self.assertEqual(result.status_code, status)
                 login = self.client.post("/api/workspace/login", json=dict(email=data["email"], password=password))
                 self.assertEqual(login.json()["user"]["role"], role)
+
+    @patch.dict(os.environ, RECOVERY_AUTH_URL="https://auth.test")
+    @patch("workspace_api.otp_provider", return_value=True)
+    def test_resend_after_verification_preserves_workspaces(self, provider):
+        from contextlib import contextmanager
+        from workspace_api import EmailReset, digest, session
+
+        base = "/api/workspace/"
+        roles = {"builder": self.register("builder"), "buyer": self.buyer,
+                 "owner": self.owner, "admin": self.admin}
+        for role, headers in roles.items():
+            with self.subTest(role=role):
+                home = self.submit(headers, "", {**example, "title": role + " home"})
+                path = "/" + home["id"]
+                self.submit(headers, path + "/draft", changed)
+                self.submit(headers, path + "/designs", dict(name="Private", layout=original))
+                before = self.read(headers)
+                email = before["user"]["email"]
+                address = {"email": email}
+
+                def request_code():
+                    res = self.client.post(base + "reset/request", json=address)
+                    self.assertEqual(res.status_code, 200)
+
+                def verify():
+                    res = self.client.post(base + "reset/verify", json=dict(address, code="123456"))
+                    self.assertEqual(res.status_code, 200, res.text)
+                    return res.json()["ticket"]
+
+                def finish(ticket, expected):
+                    result = self.client.post(base + "reset/finish", json=dict(
+                        ticket=ticket, account=before["user"]["id"], password="58704326"))
+                    self.assertEqual(result.status_code, expected, result.text)
+
+                request_code()
+                first = verify()
+                provider.reset_mock()
+                request_code()
+                provider.assert_not_called()
+                with contextmanager(session)() as db:
+                    row = db.get(EmailReset, digest(email))
+                    row.sent -= 61
+                    db.commit()
+                request_code()
+                provider.assert_called_once_with(email)
+                if role in ("buyer", "builder"):
+                    second = verify()
+                    finish(first, 400)
+                    finish(second, 200)
+                else:
+                    finish(first, 200)
+                finish(first, 400)
+                self.assertEqual(self.client.get(base.rstrip("/"), headers=headers).status_code, 401)
+                result = self.client.post(base + "login", json=dict(address, password="58704326"))
+                self.assertEqual(result.status_code, 200, result.text)
+                after = self.read(self.headers(result.json()))
+                self.assertEqual(after["user"]["id"], before["user"]["id"])
+                self.assertEqual(after["user"]["role"], role)
+                for key in ("designs", "drafts", "properties"):
+                    self.assertTrue(before[key])
+                    self.assertEqual(before[key], after[key])

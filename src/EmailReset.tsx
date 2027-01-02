@@ -17,12 +17,20 @@ export default function EmailReset({ initial, onSaved, onStep }: {
   const [proof, setProof] = useState<Proof>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [retryAt, setRetryAt] = useState(0)
   const [wait, setWait] = useState(0)
+  const [generation, setGeneration] = useState(0)
   useEffect(() => {
-    if (!wait) return
-    const timer = window.setTimeout(() => setWait(wait - 1), 1000)
-    return () => window.clearTimeout(timer)
-  }, [wait])
+    if (!retryAt) return
+    const tick = () => {
+      const seconds = Math.max(0, Math.ceil((retryAt - Date.now()) / 1000))
+      setWait(seconds)
+      if (!seconds) setRetryAt(0)
+    }
+    tick()
+    const timer = window.setInterval(tick, 1000)
+    return () => window.clearInterval(timer)
+  }, [retryAt])
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -45,7 +53,8 @@ export default function EmailReset({ initial, onSaved, onStep }: {
         setEmail(email.trim())
         setSent(true)
         onStep(true)
-        setWait(60)
+        setGeneration(n => n + 1)
+        setRetryAt(Date.now() + 60000)
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Please try again.')
@@ -55,7 +64,7 @@ export default function EmailReset({ initial, onSaved, onStep }: {
   }
 
   return <div className="owner-password email-reset">
-    <form key={proof ? 'password' : sent ? 'otp' : 'email'} onSubmit={submit}>
+    <form key={proof ? 'password' : sent ? 'otp' + generation : 'email'} onSubmit={submit}>
       {proof ? <>
         <p>Verified · {email}</p>
         {proof.choices.length > 1 && <label>Choose a workspace
@@ -73,7 +82,7 @@ export default function EmailReset({ initial, onSaved, onStep }: {
         </label>
         <small>Saving signs you out on all devices.</small>
       </> : sent ? <>
-        <p role="status">If {email} is registered, check your inbox and spam folder for a six-digit code. It expires in 5 minutes.</p>
+        <p role="status">If {email} is registered, check your inbox and spam for the latest six-digit code from Neon. It expires in 5 minutes.</p>
         <label>Email verification code
           <input required name="code" autoFocus autoComplete="one-time-code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} placeholder="000000"/>
         </label>
