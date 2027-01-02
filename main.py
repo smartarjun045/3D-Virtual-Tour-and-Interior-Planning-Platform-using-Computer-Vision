@@ -39,26 +39,3 @@ async def private_responses(request, call_next):
     if request.url.path.startswith("/api/workspace"):
         response.headers["Cache-Control"] = "no-store"
     return response
-
-
-if os.getenv("PLANNER_TRANSFER_URL"):
-    from threading import Thread
-    from fastapi.responses import JSONResponse
-    from planner_move import prepare, wait_for_cutover
-
-    transfer = (os.environ["DATABASE_URL"], os.environ["PLANNER_TRANSFER_URL"])
-    try:
-        prepare(*transfer)
-    except Exception as exc:
-        raise RuntimeError("Workspace preflight stopped: " + type(exc).__name__) from None
-
-    @app.middleware("http")
-    async def maintenance(request, call_next):
-        if request.url.path == "/api/floorplan/status":
-            return await call_next(request)
-        return JSONResponse(
-            {"detail": "Workspace maintenance in progress. Please retry shortly."},
-            status_code=503, headers={"Retry-After": "60", "Cache-Control": "no-store"}
-        )
-
-    Thread(target=wait_for_cutover, args=transfer, daemon=True).start()
