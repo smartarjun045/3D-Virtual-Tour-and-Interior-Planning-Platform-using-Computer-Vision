@@ -1,3 +1,5 @@
+import AdminPassword from './AdminPassword'
+import './recovery.css'
 import React, { useState } from 'react'
 import type { Role, User } from './types'
 import { request, type Session } from './workspace'
@@ -57,6 +59,35 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
     } finally {setIsAuthenticating(null)}
   }
 
+  const [recovering, setRecovering] = useState(false)
+  const [verified, setVerified] = useState<Session>()
+  React.useEffect(() => {
+    if (verified) return () => {
+      void request('/logout', {}, verified.token).catch(() => {})
+    }
+  }, [verified])
+
+  function recoveryMode(active: boolean, email?: string) {
+    setVerified(undefined)
+    setRecovering(active)
+    setSignInPassword('')
+    setShowPassword(false)
+    setErrorMsg('')
+    setSuccessMsg(email ? 'Password saved. Sign in with your new password.' : '')
+    if (email) setSignInEmail(email)
+  }
+
+  async function finishProvider(session: Session) {
+    if (!recovering) return onSignIn(session, rememberMe)
+    setIsAuthenticating(null)
+    if (session.user.role !== 'admin' &&
+        (session.user.provider !== 'google' || !session.user.email.toLowerCase().endsWith('@gmail.com'))) {
+      void request('/logout', {}, session.token).catch(() => {})
+      throw Error('For email registrations, verify the matching Gmail address. Otherwise use your usual sign-in method.')
+    }
+    setVerified(session)
+  }
+
   // Live Real-Time Google OAuth
   const handleGoogleClick = async () => {
     setErrorMsg('')
@@ -64,7 +95,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
     setIsAuthenticating('google')
     try {
       const user = await triggerGoogleOAuth(regRole || 'buyer')
-      await onSignIn(user,rememberMe)
+      await finishProvider(user)
     } catch (err: any) {
       setIsAuthenticating(null)
       setErrorMsg(err instanceof Error ? err.message : 'Google sign-in failed. Please retry.')
@@ -77,7 +108,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
     setIsAuthenticating('github')
     try {
       const user = await triggerGitHubOAuth(regRole)
-      await onSignIn(user,rememberMe)
+      await finishProvider(user)
     } catch (error) {
       setIsAuthenticating(null)
       setErrorMsg(
@@ -134,7 +165,11 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
             </button>
           )}
 
-          <p className="local-warning">Admins can set or reset a password in Control center → Admin password within 10 minutes of Google or GitHub sign-in.</p>
+          {recovering ? <div className="recovery">
+            <h2>Reset password</h2>
+            {verified ? <AdminPassword recovery={verified} onSaved={email => recoveryMode(false, email)} />
+              : <p>Choose a linked account to verify your identity. For email registrations, use the matching Gmail address.</p>}
+          </div> : <>
           {/* Mode Switcher Tabs */}
           <div style={{
             display: 'flex',
@@ -180,6 +215,8 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
             </button>
           </div>
 
+          </>}
+          {!verified && <>
           {/* Real-Time OAuth Buttons (Google & GitHub) */}
           <div className="provider-buttons" style={{ display: 'flex', gap: '12px', marginBottom: '18px' }}>
             <button
@@ -242,12 +279,15 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
             </button>
           </div>
 
+          </>}
+          {!recovering && <>
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', margin: '2px 0 16px 0' }}>
             <div style={{ flex: 1, height: '1px', background: '#334155' }} />
             <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600, textTransform: 'uppercase' }}>{mode==='signin'?'Or with password':'Or with email'}</span>
             <div style={{ flex: 1, height: '1px', background: '#334155' }} />
           </div>
 
+          </>}
           {/* Feedback Messages */}
           {errorMsg && (
             <div style={{
@@ -277,7 +317,9 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
           )}
 
           {/* Mode 1: Sign In */}
-          {mode === 'signin' && (
+          {recovering && <button type="button" className="reset-link" disabled={!!isAuthenticating}
+            onClick={() => recoveryMode(false)}>← Back to sign in</button>}
+          {!recovering && mode === 'signin' && (
             <form onSubmit={authenticate} style={{ display: 'flex', flexDirection: 'column', gap: '13px' }}>
               <div>
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#cbd5e1', marginBottom: '5px' }}>
@@ -353,7 +395,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
                 </div>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', margin: '2px 0' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', margin: '2px 0' }}>
                 <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: '#94a3b8', cursor: 'pointer' }}>
                   <input
                     type="checkbox"
@@ -363,6 +405,8 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
                   />
                   Remember my session
                 </label>
+                <button type="button" className="reset-link" disabled={!!isAuthenticating}
+                  onClick={() => recoveryMode(true)}>Forgot password?</button>
               </div>
 
               <button

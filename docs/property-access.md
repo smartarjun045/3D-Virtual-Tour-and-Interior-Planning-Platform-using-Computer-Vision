@@ -15,7 +15,7 @@ Compare the submitted layout with the live version, then return to the submissio
 
 ## Admin sign-in
 
-Sign in through an approved Google or GitHub account. Within ten minutes open **Control center → Admin password**. Choose a username and a unique password of at least 15 characters. Once saved, use that username or the verified email in the sign-in form. A single verification permits one successful setup or reset. Changing the password signs out other sessions for this workspace.
+Use **Forgot password?** on the sign-in page to recover access. Personal email registrations support recovery through the matching Gmail account. A single verification permits one successful setup or reset. Changing the password signs out other sessions for this workspace.
 
 For a linked admin, Google, GitHub and the workspace password open the same account. Either linked provider can verify password setup or recovery. Sessions retain their source identity so the server can recheck permissions on each request. A password sign-in cannot reset the password. Five incorrect attempts pause password access for five minutes across both identifiers. Provider login remains available.
 

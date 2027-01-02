@@ -63,6 +63,7 @@ export async function triggerGoogleOAuth(selectedRole: Role = 'buyer'): Promise<
       const client = window.google.accounts.oauth2.initTokenClient({
         client_id: GOOGLE_CLIENT_ID,
         scope: 'email profile openid',
+        error_callback: () => reject(new Error('Google verification was cancelled or blocked. Please retry.')),
         callback: async (tokenResponse: any) => {
           if (tokenResponse.error) {
             reject(new Error(tokenResponse.error_description || tokenResponse.error))

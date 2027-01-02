@@ -12,8 +12,13 @@ type Status = {
 
 const providers = { google: 'Google', github: 'GitHub' }
 
-export default function AdminPassword() {
-  const [open, setOpen] = useState(false)
+export default function AdminPassword({ recovery, onSaved }: {
+  recovery?: import('./workspace').Session
+  onSaved?: (email: string) => void
+} = {}) {
+  const personal = recovery && recovery.user.role !== 'admin'
+  const token = recovery?.token
+  const [open, setOpen] = useState(!!recovery)
   const [status, setStatus] = useState<Status>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -21,7 +26,12 @@ export default function AdminPassword() {
   useEffect(() => {
     if (!open) return
     let active = true
-    request<Status>('/admin/password')
+    if (personal && recovery) {
+      setStatus({ username: '', email: recovery.user.email, provider: 'google',
+        verified: true, linkedAdmin: false, linkedProvider: null })
+      return
+    }
+    request<Status>('/admin/password', undefined, token)
       .then((data) => {
         if (active) setStatus(data)
       })
@@ -34,7 +44,7 @@ export default function AdminPassword() {
     return () => {
       active = false
     }
-  }, [open])
+  }, [open, personal, recovery, token])
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -48,10 +58,12 @@ export default function AdminPassword() {
     setBusy(true)
     setError('')
     try {
-      const result = await request<{ username: string }>('/admin/password', {
-        username: String(form.get('username')).trim(),
-        password,
-      })
+      const result = await request<{ username: string }>(
+        personal ? '/recover' : '/admin/password',
+        personal ? { password } : { username: String(form.get('username')).trim(), password },
+        token,
+      )
+      if (onSaved) return onSaved(status.email)
       setSaved(result.username)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not save password.')
@@ -62,7 +74,7 @@ export default function AdminPassword() {
 
   return (
     <section className="owner-password">
-      <button
+      {!recovery && <button
         type="button"
         disabled={busy}
         aria-expanded={open}
@@ -74,7 +86,7 @@ export default function AdminPassword() {
         }}
       >
         Admin password <span>{open ? '−' : '+'}</span>
-      </button>
+      </button>}
       {open && (
         <div>
           {error && <p role="alert">{error}</p>}
@@ -93,31 +105,20 @@ export default function AdminPassword() {
                 {providers[status.linkedProvider]} to change it.
               </p>
             ) : !status.verified ? (
-              <p>
-                Sign out and select Continue with{' '}
-                {status.linkedAdmin
-                  ? 'Google or GitHub'
-                  : providers[status.provider]}{' '}
-                for {status.email}. Return here within 10 minutes to set or
-                reset your password.
-              </p>
+              <p>Verification expired. Please verify again.</p>
             ) : (
               <form onSubmit={save}>
                 <p>
                   {providers[status.provider]} verified · <b>{status.email}</b>
                 </p>
                 <p>
-                  Use a new password for this workspace. Saving signs out other
-                  sessions.{' '}
-                  {status.linkedAdmin
-                    ? 'Google, GitHub and password sign-in open the same admin account. Either linked provider can verify a reset.'
-                    : 'Use ' +
-                      providers[status.provider] +
-                      ' for future resets.'}
+                  Saving a new password signs out other sessions.
                 </p>
+                {!personal && <>
                 <label>
-                  Admin username
+                  Username
                   <input
+                    readOnly={!!recovery && !!status.username}
                     required
                     name="username"
                     autoComplete="username"
@@ -138,6 +139,7 @@ export default function AdminPassword() {
                   3–32 characters. Start with a letter or number. Dots,
                   underscores and hyphens are allowed.
                 </small>
+                </>}
                 <label>
                   New password · 15–256 characters
                   <input

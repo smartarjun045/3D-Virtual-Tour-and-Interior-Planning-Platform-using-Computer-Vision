@@ -231,11 +231,16 @@ def issue(db, user, *, social=False):
     db.add(
         Login(digest=digest(token), user_id=identity_id, expires=int(time.time()) + 86400)
     )
-    if social and user.admin:
+    target = user if user.admin else None
+    if social and user.identity.startswith("google:") and not user.admin and user.email.lower().endswith("@gmail.com"):
+        # Google controls Gmail addresses. Never trust a third-party email
+        # on a provider profile to recover an unrelated local account.
+        target = db.scalar(select(Account).where(Account.identity == "email:" + user.email.lower()))
+    if social and target:
         # Only the most recent verified provider session can enrol or rotate.
-        grant = db.get(SetupGrant, user.id)
+        grant = db.get(SetupGrant, target.id)
         if grant is None:
-            grant = SetupGrant(account=user.id)
+            grant = SetupGrant(account=target.id)
             db.add(grant)
         grant.session_digest = digest(token)
         grant.expires = int(time.time()) + 600
@@ -330,7 +335,41 @@ def login(data: SignIn, db: Session = Depends(session)):
     user = db.scalar(select(Account).where(Account.identity == "email:" + key))
     if user and matches(user.password, data.password):
         return issue(db, user)
-    raise HTTPException(401, "Incorrect username, email or password. After five failed admin attempts, wait five minutes or use Google or GitHub.")
+    raise HTTPException(401, "Incorrect username, email or password.")
+
+
+def consume_grant(db, account, authorization):
+    consumed = db.execute(delete(SetupGrant).where(
+        SetupGrant.account == account,
+        SetupGrant.session_digest == digest(authorization[7:]),
+        SetupGrant.expires > int(time.time()),
+    ))
+    if consumed.rowcount != 1:
+        raise HTTPException(403, "Verification expired. Please verify again.")
+
+
+class NewPassword(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    password: str = Field(min_length=15, max_length=256)
+
+
+@router.post("/recover")
+def recover(data: NewPassword, authorization: str = Header(""),
+            user=Depends(current_user), db: Session = Depends(session)):
+    email = user.email.lower()
+    if user.admin or not user.identity.startswith("google:") or not email.endswith("@gmail.com"):
+        raise HTTPException(403, "Verify the Gmail address used for registration.")
+    account = db.scalar(select(Account).where(Account.identity == "email:" + email).with_for_update())
+    if not account:
+        raise HTTPException(403, "No password account for this address. Continue with Google instead.")
+    consume_grant(db, account.id, authorization)
+    if (not data.password.strip() or len(set(data.password)) == 1
+            or data.password.lower() == email or matches(account.password, data.password)):
+        raise HTTPException(400, "Choose a different password.")
+    account.password = passwords.hash(data.password)
+    db.execute(delete(Login).where(Login.user_id == account.id))
+    db.commit()
+    return {"username": email}
 
 
 @router.get("/admin/password")
@@ -364,13 +403,7 @@ def save_password(data: PasswordSetup, authorization: str = Header(""),
         data.password.lower() in (username, email) or len(set(data.password)) == 1
     ):
         raise HTTPException(400, "Choose a unique password of 15 to 256 characters.")
-    consumed = db.execute(delete(SetupGrant).where(
-        SetupGrant.account == user.id,
-        SetupGrant.session_digest == digest(authorization[7:]),
-        SetupGrant.expires > int(time.time()),
-    ))
-    if consumed.rowcount != 1:
-        raise HTTPException(403, "Sign out and sign in again with your verified provider to set a password.")
+    consume_grant(db, user.id, authorization)
     cred = db.get(AdminPassword, user.id, with_for_update=True)
     if not cred:
         cred = AdminPassword(account=user.id)

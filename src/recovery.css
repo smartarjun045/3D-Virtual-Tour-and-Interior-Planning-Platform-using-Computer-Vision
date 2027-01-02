@@ -1,0 +1,17 @@
+.account-shell .reset-link {
+  background: transparent;
+  border: 0;
+  color: #a8cfff;
+  padding: 10px 0;
+  font-size: 13px;
+  cursor: pointer;
+}
+.reset-link:hover { text-decoration: underline }
+.recovery h2 { margin: 0 0 12px; font-size: 24px }
+.recovery p { margin: 0 0 16px; color: #d0dce4; font-size: 14px; line-height: 1.5 }
+.recovery .owner-password { background: none; border: 0; margin: 0; padding: 0 }
+.recovery .owner-password > div { padding: 0 }
+.recovery .owner-password form, .recovery label { display: grid; gap: 8px; font-size: 14px; min-width: 0 }
+.recovery .owner-password input { padding: 12px; width: 100%; min-width: 0; box-sizing: border-box; border: 1px solid #506077; border-radius: 8px; background: #101829; color: white; font-size: 16px }
+.recovery .owner-password button { background: #2765cc; color: white; padding: 14px; border-radius: 8px; border: 0; margin-top: 10px }
+.recovery .owner-password [role=alert] { color: #fecaca }

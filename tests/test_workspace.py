@@ -309,3 +309,27 @@ class TestWorkspace(TestCase):
             self.assertFalse(removed["linkedAdmin"])
             self.assertNotEqual(removed["id"], owner_id)
             self.assertEqual(removed["role"], "buyer")
+
+    def test_gmail_recovery_is_bound_to_verified_session(self):
+        url = "/api/workspace"
+        email = "recover@gmail.com"
+        old = dict(email=email, password="Old personal password")
+        initial = self.client.post(url+"/register", json=dict(old, name="Personal")).json()
+        replacement = dict(password="New personal password")
+        def reset(headers):
+            return self.client.post(url+"/recover", headers=headers, json=replacement).status_code
+
+        self.assertEqual(reset({}), 401)
+        self.assertEqual(reset(self.headers(initial)), 403)
+        self.assertEqual(reset(self.admin), 403)
+        self.assertEqual(reset(self.headers(social_session("github", 100, "A", email, "buyer"))), 403)
+        def verify():
+            return self.headers(social_session("google", 101, "A", email, "buyer"))
+        previous, current = verify(), verify()
+        self.assertEqual(reset(previous), 403)
+        self.assertEqual(reset(current), 200)
+        self.assertEqual(reset(current), 403)
+        self.assertEqual(self.client.get(url, headers=self.headers(initial)).status_code, 401)
+        self.assertEqual(self.client.post(url+"/login", json=old).status_code, 401)
+        login = self.client.post(url+"/login", json=dict(replacement, email=email)).json()
+        self.assertEqual(login["user"]["id"], initial["user"]["id"])

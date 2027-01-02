@@ -99,7 +99,7 @@ with (
     import secrets
     secret = secrets.token_urlsafe(24)
     click(admin, "Admin password")
-    admin.get_by_label("Admin username").fill("qa-owner")
+    admin.get_by_label("Username").fill("qa-owner")
     admin.locator('input[name="new-password"]').fill(secret)
     admin.locator('input[name="confirm"]').fill(secret)
     assert admin.evaluate('document.documentElement.scrollWidth <= innerWidth')
@@ -114,7 +114,7 @@ with (
         click(signed, "Sign In to Workspace")
         signed.locator(".topbar .admin-link",has_text="Admin · Project owner").wait_for()
         click(signed, "Admin password")
-        signed.get_by_text("Sign out and select Continue with GitHub",exact=False).wait_for()
+        signed.get_by_text("Verification expired",exact=False).wait_for()
         signed.close()
     print("PASS: verified setup and username/email admin login")
     admin.set_viewport_size({"width":1400,"height":860})
