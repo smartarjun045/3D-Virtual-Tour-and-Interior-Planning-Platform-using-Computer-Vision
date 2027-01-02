@@ -6,6 +6,8 @@ import ModelMetrics from './ModelMetrics'
 import { formatCompactMoney, formatMoney } from './data'
 import type { AppStore, Design, Property, Role, User } from './types'
 import SmartAssistant from './SmartAssistant'
+const Admin=lazy(()=>import('./AdminDesk'))
+const Review=lazy(()=>import('./AdminReview'))
 const BlueprintEditor=lazy(()=>import('./BlueprintEditor'))
 const ThreeHome=lazy(()=>import('./ThreeHome'))
 const RoomTour=lazy(()=>import('./RoomTour'))
@@ -27,7 +29,7 @@ const navForRole: Record<Role, { page: Page; label: string; icon: string }[]> = 
 
 const pageTitles: Partial<Record<Page, { eyebrow: string; title: string }>> = {
   dashboard: { eyebrow: 'WORKSPACE', title: 'Welcome' }, upload: { eyebrow: 'NEW LISTING', title: 'Turn a plan into an experience' },
-  explore: { eyebrow: 'DISCOVER', title: 'Find the space that fits' }, calculator: { eyebrow: 'FINANCE', title: 'Plan your purchase' }, admin: { eyebrow: '', title: 'Property approvals' },
+  explore: { eyebrow: 'DISCOVER', title: 'Find the space that fits' }, calculator: { eyebrow: 'FINANCE', title: 'Plan your purchase' }, admin: { eyebrow: '', title: 'Property management' },
   import: { eyebrow: 'FLOOR PLAN IMPORT', title: 'Bring your floor plan to life' }, advisor: { eyebrow: 'INTERIOR DESIGN ADVISOR', title: 'Design with smart suggestions' },
   auth: { eyebrow: 'AUTHENTICATION', title: '3D Interior Planning Platform' },
 }
@@ -40,6 +42,8 @@ const roles: { role: Role; copy: string; icon: string }[] = [
 ]
 
 function App() {
+  const [filters,setFilters]=useState({query:'',city:'',scope:'All',sort:'Priority',offset:0})
+  const [synced,setSynced]=useState(0)
   const [store, setStore] = useState<AppStore>({properties:[], designs:[]})
   const [token,setToken]=useState('')
   const [restoring,setRestoring]=useState(!!currentToken())
@@ -61,6 +65,7 @@ function App() {
     window.scrollTo(0, 0)
   }
   function activate(data:Workspace,key:string){
+    setSynced(Date.now())
     bindWorkspace(data,key)
     setStore({properties:data.properties,designs:data.designs})
     setUser(data.user)
@@ -80,6 +85,7 @@ function App() {
     notify(`Welcome, ${data.user.name.split(' ')[0]}.`)
   }
   function leave(){
+    setFilters({query:"",city:"",scope:"All",sort:"Priority",offset:0})
     resetWorkspace()
     setToken('')
     setUser(null)
@@ -208,22 +214,11 @@ function App() {
         <BlueprintEditor propertyId="guided-sample" startWalk/>
       </section>
     )
-    if (page==='admin' && user.role==='admin')return <Admin properties={store.properties} onOpen={openProperty} refresh={refresh}/>
+    if (page==='admin' && user.role==='admin')return <Admin synced={synced} filters={filters} onFilters={setFilters} properties={store.properties} onOpen={openProperty} refresh={refresh}/>
     if (page==='explore')return <Explore properties={store.properties.filter(p=>p.status==='published')} onOpen={openProperty}/>
     if (page==='upload')return <Upload user={user} onCreate={p=>create(p)}/>
     if(page==='review' && user.role==='admin' && selected?.reviewId)return (
-      <section className="page-section">
-        <h2>{selected.title}</h2>
-        <p>Submitted version · {selected.builder} · {selected.city} · {formatMoney(selected.price)}</p>
-        <div className="review-tools">
-          <button onClick={()=>setPage('admin')}>Back to review queue</button>
-          <button onClick={()=>moderate(selected,'reject')}>Reject</button>
-          <button className="button" onClick={()=>moderate(selected,'approve')}>Approve and publish</button>
-        </div>
-        <div style={{height:'68dvh',position:'relative'}}>
-          <BlueprintEditor key={selected.reviewId} room="walk" reviewOnly initialLayout={selected.pendingLayout} plan={selected.blueprintPlan} rawBlueprint={selected.rawBlueprint}/>
-        </div>
-      </section>
+      <Review key={selected.reviewId} property={selected} back={()=>setPage('admin')} decide={action=>moderate(selected,action)}/>
     )
     if(selected && page==='publicView' && selected.approvedLayout)return (
       <section className="page-section"><div className="review-tools">
@@ -534,19 +529,6 @@ function Upload({ user, onCreate }: { user: User | null; onCreate: (property: Pr
       </div>
     </section>
   )
-}
-
-function Admin({properties,onOpen,refresh}:{properties:Property[];onOpen:(p:Property,next?:Page)=>void;refresh:()=>void}){
-  const pending=properties.filter(p=>p.reviewId)
-  return <section className="page-section review-list">
-    <div className="review-tools"><h2>All properties</h2><button onClick={refresh}>Refresh</button></div>
-    <p>{pending.length} awaiting approval · Only the submitted snapshot can be published.</p>
-    {[...pending,...properties.filter(p=>!p.reviewId)].map(p=><article key={p.id}>
-      <div><b>{p.title}</b><p>{p.builder} · {p.city} · {p.status==='published'?'Published':'Private'}</p></div>
-      <div className="review-tools"><button onClick={()=>onOpen(p)}>Open property</button>
-      {p.reviewId&&<button className="button" onClick={()=>onOpen(p,'review')}>Review submission</button>}</div>
-    </article>)}
-  </section>
 }
 
 function PropertyBlueprintPreview({ onPublished, property, onTour, onEditor, onCalculator, onTwin }: { onPublished:()=>void; property: Property; onTour: () => void; onEditor: () => void; onCalculator: () => void; onTwin?: () => void }) {

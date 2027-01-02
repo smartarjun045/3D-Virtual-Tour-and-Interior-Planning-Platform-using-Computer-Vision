@@ -94,6 +94,8 @@ class TestWorkspace(TestCase):
         self.submit(self.buyer, path + "draft", changed, 404)
         self.submit(self.buyer, path + "request", changed, 404)
         pending = self.submit(self.owner, path + "request", original)
+        admin_view = next(p for p in self.read(self.admin)["properties"] if p["id"]==pid)
+        self.assertGreater(admin_view["submittedAt"],0)
         self.submit(self.owner, path + "request", changed, 409)
         self.submit(self.owner, path + "draft", changed)
         self.assertNotIn(pid, self.read(self.admin)["drafts"])
@@ -122,6 +124,12 @@ class TestWorkspace(TestCase):
             dict(action="reject", reviewId=new["reviewId"]),
         )
         self.assertEqual(result["approvedLayout"], original)
+        url = "/api/workspace/admin/activity"
+        self.assertEqual(self.client.get(url,headers=self.buyer).status_code,403)
+        self.assertEqual(self.client.get(url,headers=self.owner).status_code,403)
+        events = self.client.get(url,headers=self.admin).json()
+        self.assertEqual([e["action"] for e in events], ["reject","request","approve","request"])
+        self.assertEqual({e["propertyId"] for e in events}, {pid})
 
     def test_identity_and_logout(self):
         reg = {

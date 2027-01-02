@@ -18,9 +18,13 @@ with (
         executable_path=os.getenv("CHROMIUM"), args=["--disable-webgl"]
     )
 
+    submissions = []
+
     def route(r):
         path = r.request.url.split("https://workspace.test/")[-1]
         if path.startswith("api/"):
+            if path.endswith("/request"):
+                submissions.append(("/" + path, r.request.post_data_json, r.request.headers["authorization"]))
             res = client.request(
                 r.request.method,
                 "/" + path,
@@ -90,13 +94,25 @@ with (
     admin.locator(".mast .solid", has_text="Admin").click()
     admin.locator(".topbar .admin-link",has_text="Admin · Project owner").wait_for()
     assert admin.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    admin.locator(".adminops-list article").first.wait_for()
+    assert admin.evaluate('document.documentElement.scrollWidth <= innerWidth')
     admin.set_viewport_size({"width":1400,"height":860})
     admin.locator(".profile-mini",has_text="Admin · Project owner").wait_for()
+    admin.locator(".adminops-event").first.wait_for()
+    admin.get_by_label("Search properties").fill("test estate")
+    assert admin.locator(".adminops-list article").count() == 1
+    admin.locator(".adminops-stats button",has_text="Published").click()
+    assert admin.locator(".adminops-list article").count() == 0
+    click(admin,"Clear filters")
     admin.locator("article", has_text="Test Estate").get_by_text(
         "Review submission"
     ).click()
+    click(admin,"Reject")
+    click(admin,"Cancel")
     click(admin, "Approve and publish")
+    click(admin, "Confirm publication")
     admin.get_by_text("Reviewed version published.", exact=False).wait_for()
+    admin.locator(".adminops-event.approve",has_text="Test Estate").wait_for()
     buyer.reload()
     buyer.locator(".mast .solid", has_text="Workspace").click()
     click(buyer, "Explore homes")
@@ -108,4 +124,17 @@ with (
     print(
         "PASS: private creation > snapshot submission > admin approval > buyer private copy"
     )
+    path, design, auth = submissions[0]
+    assert client.post(path, json=design, headers={"Authorization": auth}).is_success
+    admin.reload()
+    admin.locator(".mast .solid", has_text="Admin").click()
+    admin.locator("article", has_text="Test Estate").get_by_text("Review submission").click()
+    click(admin, "Current live version")
+    assert admin.get_by_role("button", name="Reject", exact=True).is_disabled()
+    click(admin, "Submitted version")
+    click(admin, "Reject")
+    click(admin, "Confirm rejection")
+    admin.locator(".adminops-event.reject", has_text="Test Estate").wait_for()
+    admin.locator("article", has_text="Test Estate").get_by_text("View live").wait_for()
+    print("PASS: live comparison > reject revision > original remains live")
     b.close()

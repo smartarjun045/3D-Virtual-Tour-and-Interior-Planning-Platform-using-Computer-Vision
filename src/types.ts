@@ -19,6 +19,7 @@ export interface Property {
   owned?:boolean
   approvedLayout?:Layout|null
   pendingLayout?:Layout|null
+  submittedAt?:number|null
   reviewId?:string|null
   decision?:string|null
   id: string

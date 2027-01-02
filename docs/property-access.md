@@ -7,6 +7,12 @@ Visitors can browse the introduction. The API requires sign-in for plan analysis
 3. An administrator opens the submission and approves or declines that copy. New changes stay private until another review. A declined revision leaves the previous listing visible.
 4. Refresh the workspace to see another account's latest decision. Administrators see all properties and submitted layouts. Personal drafts and named designs stay with their author.
 
+## Admin control center
+
+Choose **Review next** for the oldest pending submission. Older requests without recorded dates come first. Search by property, builder, location or ID and narrow the list by city or status. A published home can also have a pending or declined revision.
+
+Compare the submitted layout with the live version, then return to the submission to confirm publication or rejection. The API rejects decisions on superseded submissions. The admin-only history shows the latest 50 events recorded since this feature was deployed. Refresh listings when the activity alert appears.
+
 ## Local setup
 
 Install dependencies with `python -m pip install -r requirements.txt` and `npm ci`. Run `python -m uvicorn main:app --port 8000` and `npm run dev` in separate terminals. Vite proxies /api to the local backend. The default local database is planner.sqlite3. The first run loads starter_properties.json.

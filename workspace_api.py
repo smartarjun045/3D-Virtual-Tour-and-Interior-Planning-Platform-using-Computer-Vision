@@ -117,6 +117,16 @@ class Listing(Base):
         return result
 
 
+class ReviewEvent(Base):
+    __tablename__ = "planner_review_events"
+    id = Column(Integer, primary_key=True)
+    listing = Column(ForeignKey(Listing.id), nullable=False)
+    review = Column(String, index=True, nullable=False)
+    actor = Column(ForeignKey(Account.id), nullable=False)
+    action = Column(String, nullable=False)
+    at = Column(Integer, default=lambda: int(time.time()), nullable=False)
+
+
 class Saved(Base):
     __tablename__ = "planner_designs"
     id = Column(String, primary_key=True)
@@ -411,19 +421,43 @@ def accessible(db, user, property_id):
     return item
 
 
+@router.get("/admin/activity")
+def activity(user=Depends(current_user), db: Session = Depends(session)):
+    if not user.admin:
+        raise HTTPException(403, "Administrator access required.")
+    events = db.execute(
+        select(ReviewEvent, Account.name)
+        .join(Account, Account.id == ReviewEvent.actor)
+        .order_by(ReviewEvent.id.desc()).limit(50)
+    )
+    return [
+        dict(id=e.id, propertyId=e.listing, reviewId=e.review, actor=name, action=e.action, at=e.at)
+        for e, name in events
+    ]
+
+
 @router.get("")
 def workspace(user=Depends(current_user), db: Session = Depends(session)):
     query = select(Listing)
     if not user.admin:
         query = query.where(or_(Listing.owner == user.id, Listing.live.is_not(None)))
     listings = db.scalars(query).all()
+    properties = [p.visible_to(user) for p in listings]
+    if user.admin:
+        submitted = dict(db.execute(
+            select(ReviewEvent.review, ReviewEvent.at)
+            .join(Listing, Listing.review_id == ReviewEvent.review)
+            .where(ReviewEvent.action == "request")
+        ).all())
+        for prop in properties:
+            prop["submittedAt"] = submitted.get(prop["reviewId"])
     ids = [p.id for p in listings] + ["guided-sample"]
     saved = db.scalars(
         select(Saved).where(Saved.owner == user.id, Saved.property_id.in_(ids))
     )
     return {
         "user": user.profile(),
-        "properties": [p.visible_to(user) for p in listings],
+        "properties": properties,
         "drafts": {
             d.property_id: d.layout
             for d in db.scalars(
@@ -486,19 +520,25 @@ def request_review(
         raise HTTPException(
             403, "Only the property owner or administrator may request publication."
         )
+    review_id = uid()
     result = db.execute(
         update(Listing)
         .where(Listing.id == pid, Listing.review_id.is_(None))
         .values(
             pending=data.model_dump(exclude_none=True),
-            review_id=uid(),
+            review_id=review_id,
             decision="pending",
         )
     )
     if not result.rowcount:
         raise HTTPException(409, "This property is already awaiting review.")
+    event = ReviewEvent(listing=pid, review=review_id, actor=user.id, action="request")
+    db.add(event)
     db.commit()
-    return item.visible_to(user)
+    response = item.visible_to(user)
+    if user.admin:
+        response["submittedAt"] = event.at
+    return response
 
 
 class Decision(Strict):
@@ -524,6 +564,7 @@ def decide(
     )
     if not result.rowcount:
         raise HTTPException(409, "The review has changed. Refresh the workspace.")
+    db.add(ReviewEvent(listing=pid, review=data.reviewId, actor=user.id, action=data.action))
     db.commit()
     return db.get(Listing, pid).visible_to(user)
 

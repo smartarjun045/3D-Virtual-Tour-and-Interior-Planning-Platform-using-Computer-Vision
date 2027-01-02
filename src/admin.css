@@ -1,0 +1,421 @@
+.admin-desk {
+  --fg: #153e34;
+  --muted: #596b65;
+  --line: #dae0d8;
+  color: var(--fg);
+  max-width: 1650px;
+  margin: auto;
+  padding: 20px clamp(14px, 3vw, 52px) 60px;
+  min-width: 0;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.admin-desk :is(h2, p) {
+  margin: 0;
+}
+.admin-desk button {
+  border: 0;
+  background: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.admin-desk button:disabled {
+  opacity: 0.58;
+  cursor: default;
+}
+.admin-desk :is(button, input, select):focus-visible {
+  outline: 3px solid #ca612d;
+  outline-offset: 2px;
+}
+.adminops-banner {
+  display: flex;
+  border-radius: 16px;
+  overflow: hidden;
+  background:
+    linear-gradient(95deg, #0e392f 24%, #10382ff0 41%, #10382f00 76%),
+    url('/tours/plan-sm.webp') right 50% / 63% auto no-repeat,
+    #10382f;
+  color: #fff;
+  padding: 28px 4%;
+}
+.adminops-banner > div {
+  max-width: 58%;
+}
+.adminops-kicker {
+  color: #e6c499;
+  letter-spacing: 0.17em;
+  font-size: 11px;
+  text-transform: uppercase;
+  font-weight: 750;
+}
+.adminops-banner h2,
+.adminops-review > h2 {
+  font:
+    normal clamp(29px, 3.1vw, 48px)/1.1 Georgia,
+    serif;
+  letter-spacing: -0.035em;
+  margin: 8px 0;
+  color: inherit;
+}
+.adminops-banner p {
+  color: #deebe5;
+  font-size: 14px;
+}
+.adminops-banner button {
+  background: #ffeed7;
+  color: #12372e;
+  border-radius: 7px;
+  font-weight: 720;
+  padding: 10px 16px;
+  margin-top: 20px;
+}
+.adminops-banner button:hover {
+  background: white;
+}
+.adminops-banner button span {
+  margin-left: 22px;
+}
+.adminops-stats {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 10px;
+  margin: 18px 0;
+}
+.adminops-stats button {
+  border-radius: 10px;
+  padding: 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  flex-wrap: wrap;
+  border: 1px solid var(--line);
+  background: #fff;
+  font-weight: 600;
+}
+.adminops-stats b {
+  font-size: 25px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.adminops-stats button:hover,
+.adminops-actions button:hover {
+  border-color: var(--fg);
+}
+.adminops-stats button[aria-pressed='true'] {
+  background: #174438;
+  color: #fff;
+  border-color: #174438;
+}
+.adminops-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(235px, 26%);
+  align-items: start;
+  gap: 18px;
+}
+.adminops-list,
+.adminops-side,
+.adminops-review dialog {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 20px;
+  min-width: 0;
+}
+.adminops-heading,
+.adminops-sub,
+.adminops-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.adminops-heading h2,
+.adminops-review dialog h2 {
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: -0.035em;
+  color: var(--fg);
+}
+.adminops-heading button,
+.adminops-sub button,
+.admin-desk .adminops-more,
+.admin-desk .adminops-back {
+  color: #226555;
+  font-weight: 700;
+  padding: 6px 0;
+}
+.admin-desk
+  button:not(:disabled):is(
+    .adminops-home,
+    .adminops-open,
+    .adminops-back,
+    .adminops-more
+  ):hover,
+.adminops-heading button:hover,
+.adminops-sub button:hover {
+  text-decoration: underline;
+}
+.adminops-search {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(100px, 21%) minmax(100px, 21%);
+  gap: 8px;
+  margin: 16px 0 8px;
+}
+.adminops-search :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  border-radius: 7px;
+  border: 1px solid #cad4ce;
+  background: #fbfcfa;
+  color: var(--fg);
+  font: inherit;
+  padding: 10px;
+}
+.adminops-sub,
+.admin-desk small {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.55;
+}
+.adminops-sub {
+  min-height: 34px;
+}
+.admin-desk small,
+.admin-desk strong {
+  display: block;
+}
+.adminops-list article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16% 17% 132px;
+  align-items: center;
+  gap: 10px;
+  border-top: 1px solid #e6eae6;
+  padding: 17px 0;
+}
+.admin-desk .adminops-home {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.adminops-home strong {
+  font-size: 15px;
+}
+.adminops-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 52px;
+  border-radius: 6px;
+  background: #edf2eb;
+  color: #477264;
+}
+.adminops-icon svg {
+  width: 32px;
+  height: 32px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+  stroke-linejoin: round;
+}
+.adminops-price,
+.admin-desk .adminops-open {
+  font-size: 13px;
+  font-weight: 650;
+}
+.adminops-price small {
+  font-weight: 400;
+}
+.adminops-tag {
+  display: inline-block;
+  background: #eef0ef;
+  color: #46514f;
+  font-size: 12px;
+  font-weight: 700;
+  border-radius: 20px;
+  padding: 5px 10px;
+}
+.adminops-tag.Pending {
+  background: #fff0d3;
+  color: #804400;
+}
+.adminops-tag.Declined {
+  background: #f9e7e0;
+  color: #9a4224;
+}
+.adminops-tag.Published {
+  background: #def3e8;
+  color: #1b664a;
+}
+.admin-desk .adminops-open {
+  justify-self: end;
+}
+.admin-desk .adminops-event {
+  display: block;
+  position: relative;
+  padding: 14px 0 14px 17px;
+  width: 100%;
+  border-bottom: 1px solid var(--line);
+}
+.adminops-event:before {
+  content: '';
+  position: absolute;
+  top: 20px;
+  left: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #db9437;
+}
+.adminops-event.approve:before {
+  background: #327958;
+}
+.adminops-event.reject:before {
+  background: #b44e31;
+}
+.adminops-event b {
+  font-size: 12px;
+  color: var(--muted);
+}
+.adminops-event strong {
+  margin: 4px 0;
+}
+.adminops-event:hover strong {
+  text-decoration: underline;
+}
+.admin-desk .adminops-note,
+.admin-desk .adminops-summary,
+.admin-desk .adminops-alert {
+  background: #eff4ef;
+  border-radius: 9px;
+  padding: 14px;
+  margin-top: 16px;
+  line-height: 1.55;
+}
+.admin-desk .adminops-alert {
+  background: #fff0d3;
+  font-weight: 700;
+}
+.adminops-note p,
+.adminops-side > p,
+.adminops-empty,
+.adminops-review p {
+  color: var(--muted);
+  margin: 10px 0;
+  line-height: 1.6;
+}
+.adminops-actions {
+  margin: 16px 0;
+}
+.adminops-actions span {
+  flex: 1;
+}
+.adminops-actions button,
+.admin-desk button.adminops-primary {
+  padding: 10px 12px;
+  border: 1px solid #ccd7d1;
+  border-radius: 7px;
+  font-weight: 650;
+  text-align: center;
+  font-size: 13px;
+}
+.adminops-actions button[aria-pressed='true'] {
+  background: #deefe4;
+}
+.admin-desk button.adminops-primary {
+  background: var(--fg);
+  border-color: var(--fg);
+  color: white;
+  font-size: 12px;
+}
+.admin-desk button.adminops-primary:hover {
+  background: #24634f;
+}
+.adminops-review dialog {
+  width: min(420px, 90vw);
+  margin: auto;
+  color: var(--fg);
+}
+.adminops-review dialog::backdrop {
+  background: #0c221ec2;
+}
+@media (max-width: 1230px) {
+  .adminops-grid {
+    grid-template-columns: 1fr;
+  }
+  .adminops-list article {
+    grid-template-columns: minmax(0, 1fr) 15% 17% 132px;
+  }
+}
+@media (max-width: 790px) {
+  .adminops-stats {
+    gap: 6px;
+  }
+  .adminops-stats button {
+    padding: 10px 5px;
+    font-size: 11px;
+    flex-direction: column;
+  }
+  .adminops-stats b {
+    font-size: 20px;
+  }
+  .adminops-list,
+  .adminops-side {
+    padding: 14px;
+  }
+  .adminops-list article {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px;
+  }
+  .adminops-price {
+    text-align: right;
+  }
+  .adminops-search {
+    grid-template-columns: 1fr 1fr;
+  }
+  .adminops-search input {
+    grid-column: 1/-1;
+  }
+  .adminops-banner {
+    background-size: cover;
+    background-position: center;
+    background-image:
+      linear-gradient(90deg, #113a31fa, #14382c95), url('/tours/plan-sm.webp');
+    padding: 22px;
+  }
+  .adminops-banner > div {
+    max-width: 100%;
+  }
+  .adminops-icon {
+    width: 36px;
+    height: 42px;
+  }
+  .adminops-icon svg {
+    width: 24px;
+    height: 24px;
+  }
+  .adminops-actions span {
+    display: none;
+  }
+  .adminops-actions button {
+    flex: 1 0 40%;
+  }
+}
+@media (max-width: 430px) {
+  .adminops-stats {
+    grid-template-columns: repeat(6, 1fr);
+  }
+  .adminops-stats button {
+    grid-column: span 2;
+    font-size: 12px;
+  }
+  .adminops-stats button:nth-child(n + 4) {
+    grid-column: span 3;
+  }
+}
