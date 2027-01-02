@@ -35,6 +35,7 @@ from sqlalchemy.orm import Session, declarative_base
 router = APIRouter(prefix="/api/workspace")
 Base = declarative_base()
 passwords = PasswordHasher()
+PASSWORD_MIN = 8
 Role = Literal["buyer", "builder", "owner"]
 
 
@@ -269,7 +270,7 @@ class Strict(BaseModel):
 class Credentials(BaseModel):
     model_config = ConfigDict(extra="forbid")
     email: str = Field(max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-    password: str = Field(min_length=8, max_length=256)
+    password: str = Field(min_length=PASSWORD_MIN, max_length=256)
 
 
 class Registration(Credentials):
@@ -356,7 +357,7 @@ def consume_grant(db, account, authorization):
 
 class NewPassword(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    password: str = Field(min_length=15, max_length=256)
+    password: str = Field(min_length=PASSWORD_MIN, max_length=256)
 
 
 
@@ -564,10 +565,10 @@ def save_password(data: PasswordSetup, authorization: str = Header(""),
         raise HTTPException(403, "Administrator access required.")
     username = data.username.lower()
     email = user.email.lower()
-    if not 15 <= len(data.password) <= 256 or not data.password.strip() or (
+    if not PASSWORD_MIN <= len(data.password) <= 256 or not data.password.strip() or (
         data.password.lower() in (username, email) or len(set(data.password)) == 1
     ):
-        raise HTTPException(400, "Choose a unique password of 15 to 256 characters.")
+        raise HTTPException(400, f"Choose a unique password of {PASSWORD_MIN} to 256 characters.")
     consume_grant(db, user.id, authorization)
     db.execute(delete(EmailReset).where(EmailReset.mailbox == digest(email)))
     cred = db.get(AdminPassword, user.id, with_for_update=True)

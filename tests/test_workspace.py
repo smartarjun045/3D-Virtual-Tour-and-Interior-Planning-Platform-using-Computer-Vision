@@ -191,7 +191,7 @@ class TestWorkspace(TestCase):
 
     def test_admin_password(self):
         setup = "/api/workspace/admin/password"
-        password = "Unique test passphrase 72"
+        password = "51839627"
         body = {"username": "Test.Owner-7", "password": password}
 
         def save(headers, code, **changes):
@@ -210,7 +210,7 @@ class TestWorkspace(TestCase):
         owner_id = self.read(self.admin)["user"]["id"]
         save({}, 401)
         save(self.buyer, 403)
-        save(self.admin, 400, password="too short")
+        save(self.admin, 400, password="1234567")
         save(self.admin, 422, username="wrong@email")
         save(self.admin, 200)
         save(self.admin, 403)
@@ -315,7 +315,7 @@ class TestWorkspace(TestCase):
         email = "recover@gmail.com"
         old = dict(email=email, password="Old personal password")
         initial = self.client.post(url+"/register", json=dict(old, name="Personal")).json()
-        replacement = dict(password="New personal password")
+        replacement = dict(password="NewPass8")
         def reset(headers):
             return self.client.post(url+"/recover", headers=headers, json=replacement).status_code
 
@@ -364,10 +364,11 @@ class TestWorkspace(TestCase):
         post("request", email=email)
         proof = post("verify", email=email, code=otp).json()
         self.assertEqual(post("verify", email=email, code=otp).status_code, 400)
-        secret = secrets.token_urlsafe(24)
+        secret = "58163074"
         args = dict(ticket=proof["ticket"], password=secret)
         self.assertEqual(post("finish", account=self.read(self.buyer)["user"]["id"], **args).status_code, 400)
         args["account"] = proof["choices"][0]["id"]
+        self.assertEqual(post("finish", **dict(args, password=secret[:7])).status_code, 422)
         self.assertEqual(post("finish", **args).status_code, 200)
         self.assertEqual(post("finish", **args).status_code, 400)
         self.assertEqual(self.client.get("/api/workspace", headers=self.owner).status_code, 401)
@@ -395,3 +396,13 @@ class TestWorkspace(TestCase):
         for login, kind in [(ordinary, "email"), (new, "admin")]:
             user = self.client.post(url+"login", json=login).json()["user"]
             self.assertEqual(user["id"], choices[kind])
+
+    def test_registration_password_minimum(self):
+        for role in ("buyer", "builder", "owner"):
+            with self.subTest(role=role):
+                data = dict(name="Tester", email=f"minimum-{role}@example.test", role=role)
+                for password, status in [("7326510", 422), ("73265104", 200)]:
+                    result = self.client.post("/api/workspace/register", json=dict(data, password=password))
+                    self.assertEqual(result.status_code, status)
+                login = self.client.post("/api/workspace/login", json=dict(email=data["email"], password=password))
+                self.assertEqual(login.json()["user"]["role"], role)

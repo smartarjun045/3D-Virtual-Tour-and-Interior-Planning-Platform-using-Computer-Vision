@@ -1,3 +1,4 @@
+import { passwordMin } from './passwordPolicy'
 import { useEffect, useState, type FormEvent } from 'react'
 import { request } from './workspace'
 
@@ -141,13 +142,13 @@ export default function AdminPassword({ recovery, onSaved }: {
                 </small>
                 </>}
                 <label>
-                  New password · 15–256 characters
+                  New password · {passwordMin}–256 characters
                   <input
                     required
                     name="new-password"
                     type="password"
                     autoComplete="new-password"
-                    minLength={15}
+                    minLength={passwordMin}
                     maxLength={256}
                   />
                 </label>
@@ -158,7 +159,7 @@ export default function AdminPassword({ recovery, onSaved }: {
                     name="confirm"
                     type="password"
                     autoComplete="new-password"
-                    minLength={15}
+                    minLength={passwordMin}
                     maxLength={256}
                   />
                 </label>

@@ -84,7 +84,7 @@ with (
         page.get_by_label("Email verification code").fill(otp)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         click(page,"Verify code")
-        secret=secrets.token_urlsafe(24)
+        secret="71830256"
         page.get_by_label("New password").fill(secret)
         page.get_by_label("Confirm password").fill(secret)
         click(page,"Save new password")
@@ -125,7 +125,7 @@ with (
     admin.locator(".adminops-list article").first.wait_for()
     assert admin.evaluate('document.documentElement.scrollWidth <= innerWidth')
     import secrets
-    secret = secrets.token_urlsafe(24)
+    secret = "QaPass83"
     click(admin, "Admin password")
     admin.get_by_label("Username").fill("qa-owner")
     admin.locator('input[name="new-password"]').fill(secret)

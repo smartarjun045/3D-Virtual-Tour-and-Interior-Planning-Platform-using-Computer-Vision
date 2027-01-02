@@ -1,3 +1,4 @@
+import { passwordMin } from './passwordPolicy'
 import EmailReset from './EmailReset'
 import AdminPassword from './AdminPassword'
 import './recovery.css'
@@ -363,6 +364,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
                 <div style={{ position: 'relative' }}>
                   <input
                     type={showPassword ? 'text' : 'password'}
+                    minLength={passwordMin} maxLength={256}
                     autoComplete="current-password"
                     value={signInPassword}
                     onChange={e => setSignInPassword(e.target.value)}
@@ -524,14 +526,16 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
 
               <div>
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#cbd5e1', marginBottom: '4px' }}>
-                  Password (min 6 characters)
+                  Password (min {passwordMin} characters)
                 </label>
                 <div style={{ position: 'relative' }}>
                   <input
                     type={showPassword ? 'text' : 'password'}
+                    minLength={passwordMin} maxLength={256}
                     value={regPassword}
                     onChange={e => setRegPassword(e.target.value)}
-                    placeholder="At least 8 characters"
+                    autoComplete="new-password"
+                    placeholder={`At least ${passwordMin} characters`}
                     required
                     style={{
                       width: '100%',

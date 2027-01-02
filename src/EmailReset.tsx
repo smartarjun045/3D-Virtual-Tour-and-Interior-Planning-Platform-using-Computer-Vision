@@ -1,3 +1,4 @@
+import { passwordMin } from './passwordPolicy'
 import { useEffect, useState, type FormEvent } from 'react'
 import { request } from './workspace'
 
@@ -64,11 +65,11 @@ export default function EmailReset({ initial, onSaved, onStep }: {
           </select>
         </label>}
         <input hidden readOnly autoComplete="username" value={email}/>
-        <label>New password · 15–256 characters
-          <input required type="password" autoComplete="new-password" name="password" minLength={15} maxLength={256}/>
+        <label>New password · {passwordMin}–256 characters
+          <input required type="password" autoComplete="new-password" name="password" minLength={passwordMin} maxLength={256}/>
         </label>
         <label>Confirm password
-          <input required type="password" autoComplete="new-password" name="confirm" minLength={15} maxLength={256}/>
+          <input required type="password" autoComplete="new-password" name="confirm" minLength={passwordMin} maxLength={256}/>
         </label>
         <small>Saving signs you out on all devices.</small>
       </> : sent ? <>
