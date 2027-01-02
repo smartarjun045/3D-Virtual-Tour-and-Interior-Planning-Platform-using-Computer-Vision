@@ -17,6 +17,7 @@ from argon2.exceptions import VerifyMismatchError
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import (
+    delete,
     JSON,
     Column,
     ForeignKey,
@@ -77,6 +78,23 @@ class Login(Base):
     __tablename__ = "planner_sessions"
     digest = Column(String, primary_key=True)
     user_id = Column(ForeignKey(Account.id), nullable=False)
+    expires = Column(Integer, nullable=False)
+
+
+class AdminPassword(Base):
+    __tablename__ = "planner_admin_passwords"
+    account = Column(ForeignKey(Account.id), primary_key=True)
+    username = Column(String, nullable=False, unique=True)
+    email = Column(String, nullable=False, unique=True)
+    encoded = Column(String, nullable=False)
+    failures = Column(Integer, nullable=False, default=0)
+    retry_at = Column(Integer, nullable=False, default=0)
+
+
+class SetupGrant(Base):
+    __tablename__ = "planner_password_grants"
+    account = Column(ForeignKey(Account.id), primary_key=True)
+    session_digest = Column(String, nullable=False)
     expires = Column(Integer, nullable=False)
 
 
@@ -176,12 +194,20 @@ def digest(token):
     return hashlib.sha256(token.encode()).hexdigest()
 
 
-def issue(db, user):
+def issue(db, user, *, social=False):
     db.flush()
     token = secrets.token_urlsafe(32)
     db.add(
         Login(digest=digest(token), user_id=user.id, expires=int(time.time()) + 86400)
     )
+    if social and user.admin:
+        # Only the most recent verified provider session can enrol or rotate.
+        grant = db.get(SetupGrant, user.id)
+        if grant is None:
+            grant = SetupGrant(account=user.id)
+            db.add(grant)
+        grant.session_digest = digest(token)
+        grant.expires = int(time.time()) + 600
     db.commit()
     return {"user": user.profile(), "token": token}
 
@@ -231,17 +257,105 @@ def register(data: Registration, db: Session = Depends(session)):
         raise HTTPException(409, "This email is already registered. Sign in instead.")
 
 
-@router.post("/login")
-def login(data: Credentials, db: Session = Depends(session)):
-    user = db.scalar(
-        select(Account).where(Account.identity == "email:" + data.email.lower())
-    )
+class SignIn(Credentials):
+    # Keep the wire key for existing clients. Registration still requires email.
+    email: str = Field(min_length=1, max_length=254)
+
+
+class PasswordSetup(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    username: str = Field(pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_.-]{2,31}$")
+    password: str
+
+
+def matches(encoded, candidate):
     try:
-        if user and passwords.verify(user.password, data.password):
-            return issue(db, user)
+        return passwords.verify(encoded, candidate)
     except VerifyMismatchError:
-        pass
-    raise HTTPException(401, "Incorrect email or password.")
+        return False
+
+
+@router.post("/login")
+def login(data: SignIn, db: Session = Depends(session)):
+    key = data.email.strip().lower()
+    now = int(time.time())
+    # Serialize attempts for both aliases so switching identifiers cannot
+    # bypass the cooldown. A password session never receives a setup grant.
+    cred = db.scalar(select(AdminPassword).where(
+        or_(AdminPassword.username == key, AdminPassword.email == key)
+    ).with_for_update())
+    if cred and cred.retry_at <= now:
+        owner = db.get(Account, cred.account)
+        if owner.admin and owner.email.lower() == cred.email:
+            if matches(cred.encoded, data.password):
+                cred.failures = cred.retry_at = 0
+                return issue(db, owner)
+            cred.failures += 1
+            if cred.failures >= 5:
+                cred.retry_at = now + 300
+                cred.failures = 0
+            db.commit()
+    # A separately registered ordinary account never inherits provider rights.
+    user = db.scalar(select(Account).where(Account.identity == "email:" + key))
+    if user and matches(user.password, data.password):
+        return issue(db, user)
+    raise HTTPException(401, "Incorrect username, email or password. After five failed admin attempts, wait five minutes or use Google or GitHub.")
+
+
+@router.get("/admin/password")
+def password_status(authorization: str = Header(""), user=Depends(current_user),
+                    db: Session = Depends(session)):
+    if not user.admin:
+        raise HTTPException(403, "Administrator access required.")
+    grant = db.get(SetupGrant, user.id)
+    own = db.get(AdminPassword, user.id)
+    linked = db.scalar(select(AdminPassword).where(AdminPassword.email == user.email.lower()))
+    other = linked and linked.account != user.id
+    return dict(
+        email=user.email,
+        username=own.username if own else "",
+        provider=user.identity.split(":")[0],
+        linkedProvider=db.get(Account, linked.account).identity.split(":")[0] if other else None,
+        verified=bool(grant and grant.expires > time.time()
+                      and grant.session_digest == digest(authorization[7:])),
+    )
+
+
+@router.post("/admin/password")
+def save_password(data: PasswordSetup, authorization: str = Header(""),
+                  user=Depends(current_user), db: Session = Depends(session)):
+    if not user.admin:
+        raise HTTPException(403, "Administrator access required.")
+    username = data.username.lower()
+    email = user.email.lower()
+    if not 15 <= len(data.password) <= 256 or not data.password.strip() or (
+        data.password.lower() in (username, email) or len(set(data.password)) == 1
+    ):
+        raise HTTPException(400, "Choose a unique password of 15 to 256 characters.")
+    consumed = db.execute(delete(SetupGrant).where(
+        SetupGrant.account == user.id,
+        SetupGrant.session_digest == digest(authorization[7:]),
+        SetupGrant.expires > int(time.time()),
+    ))
+    if consumed.rowcount != 1:
+        raise HTTPException(403, "Sign out and sign in again with your verified provider to set a password.")
+    cred = db.get(AdminPassword, user.id, with_for_update=True)
+    if not cred:
+        cred = AdminPassword(account=user.id)
+        db.add(cred)
+    elif matches(cred.encoded, data.password):
+        raise HTTPException(400, "Choose a different password.")
+    cred.username, cred.email = username, email
+    cred.encoded = passwords.hash(data.password)
+    cred.failures = cred.retry_at = 0
+    try:
+        db.execute(delete(Login).where(Login.user_id == user.id,
+                                     Login.digest != digest(authorization[7:])))
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(409, "Username or verified email already in use. Choose a different username or check the original provider.")
+    return {"username": username}
 
 
 def social_session(provider, subject, name, email, role):
@@ -254,7 +368,7 @@ def social_session(provider, subject, name, email, role):
         else:
             user.email = email
             user.name = name
-        return issue(db, user)
+        return issue(db, user, social=True)
 
 
 class Google(Strict):

@@ -134,7 +134,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
             </button>
           )}
 
-          <p className="local-warning">Project admins, use your verified Google or GitHub account.</p>
+          <p className="local-warning">Admins can set or reset a password in Control center → Admin password within 10 minutes of Google or GitHub sign-in.</p>
           {/* Mode Switcher Tabs */}
           <div style={{
             display: 'flex',
@@ -145,7 +145,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
             border: '1px solid #334155'
           }}>
             <button
-              onClick={() => { setMode('signin'); setErrorMsg(''); setSuccessMsg(''); }}
+              onClick={() => { setShowPassword(false); setMode('signin'); setErrorMsg(''); setSuccessMsg(''); }}
               style={{
                 flex: 1,
                 padding: '10px',
@@ -162,7 +162,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
               Sign In
             </button>
             <button
-              onClick={() => { setMode('register'); setErrorMsg(''); setSuccessMsg(''); }}
+              onClick={() => { setShowPassword(false); setMode('register'); setErrorMsg(''); setSuccessMsg(''); }}
               style={{
                 flex: 1,
                 padding: '10px',
@@ -244,7 +244,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px', margin: '2px 0 16px 0' }}>
             <div style={{ flex: 1, height: '1px', background: '#334155' }} />
-            <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600, textTransform: 'uppercase' }}>Or with Email</span>
+            <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 600, textTransform: 'uppercase' }}>{mode==='signin'?'Or with password':'Or with email'}</span>
             <div style={{ flex: 1, height: '1px', background: '#334155' }} />
           </div>
 
@@ -281,13 +281,17 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
             <form onSubmit={authenticate} style={{ display: 'flex', flexDirection: 'column', gap: '13px' }}>
               <div>
                 <label style={{ display: 'block', fontSize: '12px', fontWeight: 600, color: '#cbd5e1', marginBottom: '5px' }}>
-                  Email Address
+                  Email or admin username
                 </label>
                 <input
-                  type="email"
+                  type="text"
+                  autoCapitalize="none"
+                  autoComplete="username"
+                  aria-label="Email or admin username"
+                  spellCheck={false}
                   value={signInEmail}
                   onChange={e => setSignInEmail(e.target.value)}
-                  placeholder="your.email@example.com"
+                  placeholder="Email or admin username"
                   required
                   style={{
                     width: '100%',
@@ -312,6 +316,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
                 <div style={{ position: 'relative' }}>
                   <input
                     type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
                     value={signInPassword}
                     onChange={e => setSignInPassword(e.target.value)}
                     placeholder="Enter password"

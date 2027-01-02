@@ -13,6 +13,12 @@ Choose **Review next** for the oldest pending submission. Older requests without
 
 Compare the submitted layout with the live version, then return to the submission to confirm publication or rejection. The API rejects decisions on superseded submissions. The admin-only history shows the latest 50 events recorded since this feature was deployed. Refresh listings when the activity alert appears.
 
+## Admin sign-in
+
+Sign in through an approved Google or GitHub account. Within ten minutes open **Control center → Admin password**. Choose a username and a unique password of at least 15 characters. Once saved, use that username or the verified email in the sign-in form. A single verification permits one successful setup or reset. Changing the password signs out other sessions for this workspace.
+
+If Google and GitHub share an email, the first provider used for setup owns the password. Use that provider again to reset it. The other provider still opens its separate workspace. A password sign-in cannot reset the password. Five incorrect attempts pause password access for five minutes across both identifiers. Provider login remains available.
+
 ## Local setup
 
 Install dependencies with `python -m pip install -r requirements.txt` and `npm ci`. Run `python -m uvicorn main:app --port 8000` and `npm run dev` in separate terminals. Vite proxies /api to the local backend. The default local database is planner.sqlite3. The first run loads starter_properties.json.

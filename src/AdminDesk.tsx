@@ -1,3 +1,4 @@
+import AdminPassword from './AdminPassword'
 import { useState, useEffect } from 'react'
 import { request } from './workspace'
 import type { Property } from './types'
@@ -196,6 +197,7 @@ export default function AdminDesk({
   const byId = new Map(properties.map((p) => [p.id, p]))
   return (
     <section className="admin-desk">
+      <AdminPassword />
       <div className="adminops-banner">
         <div>
           <span className="adminops-kicker">Review queue</span>

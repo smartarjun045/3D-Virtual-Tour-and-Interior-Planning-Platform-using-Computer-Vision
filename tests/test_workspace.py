@@ -188,3 +188,67 @@ class TestWorkspace(TestCase):
             self.assertEqual(sign_in().status_code, 401)
             profile["email_verified"] = True
             self.assertEqual(sign_in().json()["user"]["role"], "admin")
+
+    def test_admin_password(self):
+        setup = "/api/workspace/admin/password"
+        password = "Unique test passphrase 72"
+        body = {"username": "Test.Owner-7", "password": password}
+
+        def save(headers, code, **changes):
+            res = self.client.post(setup, json={**body, **changes}, headers=headers)
+            self.assertEqual(res.status_code, code, res.text)
+
+        def login(key, code=200, secret=password):
+            res = self.client.post("/api/workspace/login",
+                                   json={"email": key, "password": secret})
+            self.assertEqual(res.status_code, code, res.text)
+            if code == 200:
+                self.assertEqual(res.json()["user"]["role"], "admin")
+                self.assertEqual(res.json()["user"]["id"], owner_id)
+                return self.headers(res.json())
+
+        owner_id = self.read(self.admin)["user"]["id"]
+        save({}, 401)
+        save(self.buyer, 403)
+        save(self.admin, 400, password="too short")
+        save(self.admin, 422, username="wrong@email")
+        save(self.admin, 200)
+        save(self.admin, 403)
+        first = login("TEST.OWNER-7")
+        login("VERIFIED@example.test")
+        save(first, 403)
+        self.assertFalse(self.client.get(setup, headers=first).json()["verified"])
+        with patch.dict(os.environ, ADMIN_GITHUB_ID="99"):
+            login("test.owner-7", 401)
+        for _ in range(5):
+            login("test.owner-7", 401, "wrong password")
+        login("verified@example.test", 401)
+        fresh = self.headers(social_session("github", 456, "Verified", "verified@example.test", "buyer"))
+        save(fresh, 200, password=password + " changed")
+        self.assertEqual(self.client.get("/api/workspace", headers=first).status_code, 401)
+        login("test.owner-7", 401)
+        login("test.owner-7", 200, password + " changed")
+
+    def test_google_setup_and_conflicts(self):
+        url = "/api/workspace/admin/password"
+        email = "admin@example.test"
+        body = dict(username="TestAdmin", password="Separate passphrase 1234")
+        ordinary = self.client.post("/api/workspace/register",
+            json=dict(name="Owner",email=email,password="Ordinary example pass")).json()
+        self.assertEqual(self.client.post(url, headers=self.headers(ordinary), json=body).status_code, 403)
+        headers = self.headers(social_session("google", 77, "Admin", email, "buyer"))
+        import time
+        with patch("workspace_api.time.time", return_value=time.time() + 605):
+            self.assertEqual(self.client.post(url, headers=headers, json=body).status_code, 403)
+        fresh = self.headers(social_session("google", 77, "Admin", email, "buyer"))
+        self.assertEqual(self.client.post(url, headers=headers, json=body).status_code, 403)
+        self.assertEqual(self.client.post(url, headers=fresh, json=body).status_code, 200)
+        for password, role in [(body["password"], "admin"), ("Ordinary example pass", "buyer")]:
+            result = self.client.post("/api/workspace/login", json=dict(email=email,password=password))
+            self.assertEqual(result.json()["user"]["role"], role)
+        other = self.headers(social_session("github", 456, "Other", email, "buyer"))
+        self.assertEqual(self.client.get(url, headers=other).json()["linkedProvider"], "google")
+        self.assertEqual(self.client.post(url, headers=other, json={**body, "username":"Other"}).status_code, 409)
+        second = self.headers(social_session("google", 78, "Second", "second@example.test", "buyer"))
+        self.assertEqual(self.client.post(url, headers=second, json=body).status_code, 409)
+        self.assertEqual(self.client.post(url, headers=second, json={**body, "username":"Other"}).status_code, 200)
