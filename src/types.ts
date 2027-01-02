@@ -11,6 +11,7 @@ export interface User {
   role: Role
   initials: string
   avatar?: string
+  linkedAdmin?: boolean
   provider?: 'google' | 'github' | 'email'
 }
 

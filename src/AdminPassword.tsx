@@ -6,6 +6,7 @@ type Status = {
   email: string
   verified: boolean
   provider: 'google' | 'github'
+  linkedAdmin: boolean
   linkedProvider: 'google' | 'github' | null
 }
 
@@ -93,7 +94,10 @@ export default function AdminPassword() {
               </p>
             ) : !status.verified ? (
               <p>
-                Sign out and select Continue with {providers[status.provider]}{' '}
+                Sign out and select Continue with{' '}
+                {status.linkedAdmin
+                  ? 'Google or GitHub'
+                  : providers[status.provider]}{' '}
                 for {status.email}. Return here within 10 minutes to set or
                 reset your password.
               </p>
@@ -104,8 +108,12 @@ export default function AdminPassword() {
                 </p>
                 <p>
                   Use a new password for this workspace. Saving signs out other
-                  sessions. If two providers share this email, use{' '}
-                  {providers[status.provider]} for future resets.
+                  sessions.{' '}
+                  {status.linkedAdmin
+                    ? 'Google, GitHub and password sign-in open the same admin account. Either linked provider can verify a reset.'
+                    : 'Use ' +
+                      providers[status.provider] +
+                      ' for future resets.'}
                 </p>
                 <label>
                   Admin username

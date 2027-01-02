@@ -17,13 +17,13 @@ Compare the submitted layout with the live version, then return to the submissio
 
 Sign in through an approved Google or GitHub account. Within ten minutes open **Control center → Admin password**. Choose a username and a unique password of at least 15 characters. Once saved, use that username or the verified email in the sign-in form. A single verification permits one successful setup or reset. Changing the password signs out other sessions for this workspace.
 
-If Google and GitHub share an email, the first provider used for setup owns the password. Use that provider again to reset it. The other provider still opens its separate workspace. A password sign-in cannot reset the password. Five incorrect attempts pause password access for five minutes across both identifiers. Provider login remains available.
+For a linked admin, Google, GitHub and the workspace password open the same account. Either linked provider can verify password setup or recovery. Sessions retain their source identity so the server can recheck permissions on each request. A password sign-in cannot reset the password. Five incorrect attempts pause password access for five minutes across both identifiers. Provider login remains available.
 
 ## Local setup
 
 Install dependencies with `python -m pip install -r requirements.txt` and `npm ci`. Run `python -m uvicorn main:app --port 8000` and `npm run dev` in separate terminals. Vite proxies /api to the local backend. The default local database is planner.sqlite3. The first run loads starter_properties.json.
 
-Old browser-only credentials and drafts have no verifiable owner. They are not imported. Register again or use OAuth. Password, GitHub and Google accounts are separate even when they share an email. The old simulated password reset is disabled.
+Old browser-only credentials and drafts have no verifiable owner. They are not imported. Register again or use OAuth. Matching emails never grant access to another account. Only explicitly paired Google and GitHub administrator records in planner_admin_links share the GitHub owner workspace. Both must still be allowlisted and their verified emails must match. Public registrations remain separate. The old simulated password reset is disabled.
 
 ## Release checklist
 

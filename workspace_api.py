@@ -69,9 +69,37 @@ class Account(Base):
             name=self.name,
             email=self.email,
             initials="".join(w[0].upper() for w in self.name.split()[:2]),
-            provider=self.identity.split(":")[0],
+            provider=getattr(self, "sign_in_provider", self.identity.split(":")[0]),
+            linkedAdmin=bool(getattr(self, "linked_id", None)),
             role="admin" if self.admin else self.role,
         )
+
+
+class AdminLink(Base):
+    """Explicitly provisioned, one-to-one links between verified identities."""
+    __tablename__ = "planner_admin_links"
+    google_id = Column(ForeignKey(Account.id), primary_key=True)
+    github_id = Column(ForeignKey(Account.id), nullable=False, unique=True)
+
+
+def workspace_owner(db, identity):
+    # Link by pinned internal IDs only. Email equality cannot establish a link.
+    if not identity.admin:
+        return identity
+    link = db.scalar(select(AdminLink).where(or_(
+        AdminLink.google_id == identity.id, AdminLink.github_id == identity.id
+    )))
+    if not link:
+        return identity
+    google = db.get(Account, link.google_id)
+    github = db.get(Account, link.github_id)
+    if not (google.identity.startswith("google:") and google.admin
+            and github.identity.startswith("github:") and github.admin
+            and google.email.casefold() == github.email.casefold()):
+        return identity
+    github.linked_id = google.id
+    github.sign_in_provider = identity.identity.split(":")[0]
+    return github
 
 
 class Login(Base):
@@ -196,9 +224,12 @@ def digest(token):
 
 def issue(db, user, *, social=False):
     db.flush()
+    # Keep the actual sign-in identity on the session for revocation checks.
+    identity_id = user.id
+    user = workspace_owner(db, user)
     token = secrets.token_urlsafe(32)
     db.add(
-        Login(digest=digest(token), user_id=user.id, expires=int(time.time()) + 86400)
+        Login(digest=digest(token), user_id=identity_id, expires=int(time.time()) + 86400)
     )
     if social and user.admin:
         # Only the most recent verified provider session can enrol or rotate.
@@ -220,7 +251,7 @@ def current_user(authorization: str = Header(""), db: Session = Depends(session)
     )
     if not login or login.expires <= time.time():
         raise HTTPException(401, "Sign in to continue.")
-    return db.get(Account, login.user_id)
+    return workspace_owner(db, db.get(Account, login.user_id))
 
 
 class Strict(BaseModel):
@@ -314,7 +345,8 @@ def password_status(authorization: str = Header(""), user=Depends(current_user),
     return dict(
         email=user.email,
         username=own.username if own else "",
-        provider=user.identity.split(":")[0],
+        provider=user.profile()["provider"],
+        linkedAdmin=bool(getattr(user, "linked_id", None)),
         linkedProvider=db.get(Account, linked.account).identity.split(":")[0] if other else None,
         verified=bool(grant and grant.expires > time.time()
                       and grant.session_digest == digest(authorization[7:])),
@@ -349,7 +381,10 @@ def save_password(data: PasswordSetup, authorization: str = Header(""),
     cred.encoded = passwords.hash(data.password)
     cred.failures = cred.retry_at = 0
     try:
-        db.execute(delete(Login).where(Login.user_id == user.id,
+        account_ids = [user.id]
+        if getattr(user, "linked_id", None):
+            account_ids.append(user.linked_id)
+        db.execute(delete(Login).where(Login.user_id.in_(account_ids),
                                      Login.digest != digest(authorization[7:])))
         db.commit()
     except IntegrityError:

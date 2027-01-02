@@ -252,3 +252,60 @@ class TestWorkspace(TestCase):
         second = self.headers(social_session("google", 78, "Second", "second@example.test", "buyer"))
         self.assertEqual(self.client.post(url, headers=second, json=body).status_code, 409)
         self.assertEqual(self.client.post(url, headers=second, json={**body, "username":"Other"}).status_code, 200)
+
+    def test_paired_owner_sign_ins(self):
+        from contextlib import contextmanager
+        from workspace_api import AdminLink, session
+        email = "admin@example.test"
+
+        def oauth(provider):
+            return social_session(provider, 456 if provider == "github" else 123,
+                                  provider.title(), email, "buyer")
+
+        google = oauth("google")
+        github = oauth("github")
+        owner_id = github["user"]["id"]
+        self.assertNotEqual(owner_id, google["user"]["id"])
+        with contextmanager(session)() as db:
+            db.add(AdminLink(google_id=google["user"]["id"], github_id=owner_id))
+            db.commit()
+
+        gh = self.headers(github)
+        g = self.headers(oauth("google"))
+        self.assertEqual(self.read(g)["user"]["provider"], "google")
+        self.assertEqual(self.read(gh)["user"]["provider"], "github")
+        home = self.submit(g, "", example)
+        path = "/" + home["id"]
+        self.submit(gh, path + "/draft", changed)
+        design = self.submit(g, path + "/designs", {"name": "Study", "layout": original})
+        url = "/api/workspace/admin/password"
+        body = {"username": "one-owner", "password": "Fresh workspace passphrase"}
+        self.assertEqual(self.client.post(url, headers=g, json=body).status_code, 200)
+        self.assertEqual(self.client.get("/api/workspace", headers=gh).status_code, 401)
+
+        def password(key):
+            result = self.client.post("/api/workspace/login",
+                                      json=dict(email=key, password=body["password"]))
+            self.assertEqual(result.status_code, 200)
+            return self.headers(result.json())
+
+        gh = self.headers(oauth("github"))
+        self.assertTrue(self.client.get(url, headers=gh).json()["verified"])
+        for headers in (g, gh, password("One-Owner"), password(email)):
+            data = self.read(headers)
+            self.assertEqual(data["user"]["id"], owner_id)
+            self.assertTrue(data["user"]["linkedAdmin"])
+            self.assertEqual(data["user"]["role"], "admin")
+            self.assertEqual(data["designs"], [design])
+            self.assertEqual(data["drafts"][home["id"]], changed)
+            self.assertTrue(next(p for p in data["properties"] if p["id"] == home["id"])["owned"])
+            self.assertEqual(self.client.get("/api/workspace/admin/activity", headers=headers).status_code, 200)
+        body["password"] += " rotated"
+        self.assertEqual(self.client.post(url, headers=gh, json=body).status_code, 200)
+        self.assertEqual(self.client.get("/api/workspace", headers=g).status_code, 401)
+        self.assertEqual(self.read(password(email))["user"]["id"], owner_id)
+        with patch.dict(os.environ, ADMIN_GOOGLE_EMAILS=""):
+            removed = oauth("google")["user"]
+            self.assertFalse(removed["linkedAdmin"])
+            self.assertNotEqual(removed["id"], owner_id)
+            self.assertEqual(removed["role"], "buyer")
