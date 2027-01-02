@@ -1,3 +1,4 @@
+import { studioModels } from './studioModels'
 import { atelier, isAtelier } from './atelier'
 import type { HomeAssets } from './homeMaterials'
 import * as THREE from 'three'
@@ -720,6 +721,21 @@ export type Finish = {
   accent?: string
 }
 export function options(item: FurnitureItemData) {
+  const model = studioModels.get(item.name)
+  if (model)
+    return [
+      'Standard',
+      'Compact',
+      'Wide',
+      ...(model.upgrade
+        ? [
+            'Original',
+            ...(item.category === 'table'
+              ? ['Coffee', 'Dining', 'Nightstand', 'Vanity', 'Round']
+              : []),
+          ]
+        : []),
+    ]
   if (isAtelier(item.name)) return ['Standard', 'Compact', 'Wide']
   if (item.category === 'bed') return ['King', 'Queen', 'Single', 'Canopy']
   if (item.category === 'sofa') return ['Sectional', 'Three seat', 'Loveseat']
@@ -728,6 +744,7 @@ export function options(item: FurnitureItemData) {
   return ['Standard', 'Compact', 'Wide']
 }
 export function initial(item: FurnitureItemData) {
+  if (studioModels.has(item.name)) return 'Standard'
   const name = item.name.toLowerCase()
   if (item.category === 'table' && name === 'table') return 'Coffee'
   if (item.category === 'table')
@@ -862,7 +879,31 @@ export function furnish(
   grain: THREE.Texture,
   assets?: HomeAssets,
 ) {
-  const style = finish.style || initial(item)
+  let style = finish.style || initial(item)
+  const detail = studioModels.get(item.name)
+  if (detail && ['Standard', 'Wide', 'Compact'].includes(style)) {
+    const mesh = assets?.studio(detail.file, finish)
+    if (mesh) {
+      mesh.scale.setScalar((detail.scale ?? 1) * (finish.size ?? 1))
+      mesh.scale.x *= style === 'Wide' ? 1.25 : style === 'Compact' ? 0.74 : 1
+      mesh.position.set(item.position?.[0] ?? 0, 0, item.position?.[2] ?? 0)
+      mesh.rotation.y = item.rotation ?? 0
+      return mesh
+    }
+  }
+  if (
+    detail &&
+    (!finish.style || style === 'Original' || style === 'Standard')
+  ) {
+    style =
+      item.name === 'Table'
+        ? 'Coffee'
+        : item.name === 'Bistro'
+          ? 'Round'
+          : item.name === 'Nightstand'
+            ? 'Nightstand'
+            : 'Standard'
+  }
   const primary = finish.color
   const wood = markFinishRole(
     new THREE.MeshStandardMaterial({

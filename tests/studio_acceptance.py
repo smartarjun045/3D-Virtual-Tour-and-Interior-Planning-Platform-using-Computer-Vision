@@ -44,7 +44,7 @@ with sync_playwright() as pw:
  enter_home(p)
  btn('Catalogue')
  p.locator('.coll-grid button').first.wait_for()
- assert p.locator('.coll-grid button').count()==40
+ assert p.locator('.coll-grid button').count()==76
  p.wait_for_selector('canvas[data-materials=ready]')
  room_count=p.locator('select[aria-label="Viewpoint"] option').count()-1
  assert room_count>0

@@ -1,3 +1,4 @@
+import { studioModels } from './studioModels'
 import { tintFinish } from './finishMaterials'
 import { useEffect, useRef, useState } from 'react'
 import * as T from 'three'
@@ -113,6 +114,16 @@ export function showroom(canvas: HTMLCanvasElement, ready: () => void) {
       assets.maps.get('grain') || new T.Texture(),
       assets,
     )
+    const studio = studioModels.get(item.name)
+    if (
+      studio &&
+      ['Standard', 'Compact', 'Wide'].includes(finish.style || 'Standard') &&
+      !current.userData.studio
+    ) {
+      lastItem = undefined
+      dimensions = ''
+      return assets.failed.has(studio.file) ? 'error' : ''
+    }
     current.traverse((m) => {
       if (m instanceof T.Mesh && m.material instanceof T.MeshStandardMaterial) {
         assets.apply(m.material)
@@ -121,7 +132,7 @@ export function showroom(canvas: HTMLCanvasElement, ready: () => void) {
       }
     })
     scene.add(current)
-    const box = new T.Box3().setFromObject(current)
+    const box = new T.Box3().setFromObject(current, true)
     ground.position.y = box.min.y - 0.001
     renderer.shadowMap.needsUpdate = true
     const center = box.getCenter(new T.Vector3())
@@ -197,7 +208,7 @@ export default function ProductView({
   useEffect(() => {
     if (ready && engine.current) setSize(engine.current.show(item, finish))
   }, [ready, assetRevision, item, finish])
-  if (fallback)
+  if (fallback || size === 'error')
     return (
       <>
         <div
@@ -214,15 +225,27 @@ export default function ProductView({
           }}
         />
         <small>
-          Static preview. Enable WebGL 2 to rotate and see finishes.
+          {fallback
+            ? 'Static preview. Enable WebGL 2 to rotate and see finishes.'
+            : '3D file unavailable. Reopen the item to retry.'}
         </small>
       </>
     )
   return (
     <div className="product-view">
-      <canvas ref={canvas} aria-label={'Rotate ' + item.name} />
+      {!size && (
+        <div
+          className="studio-poster"
+          style={modelCard(CATALOG_ITEMS.indexOf(item))}
+        />
+      )}
+      <canvas
+        style={{ display: size ? 'block' : 'none' }}
+        ref={canvas}
+        aria-label={'Rotate ' + item.name}
+      />
       <span>
-        {ready
+        {ready && size
           ? 'Drag to rotate · Scroll or pinch to zoom'
           : 'Loading 3D model…'}
       </span>

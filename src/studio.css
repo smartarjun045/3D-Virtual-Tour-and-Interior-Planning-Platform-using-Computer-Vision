@@ -1214,3 +1214,10 @@ button:focus-visible {
   .account-shell .account-wrap { grid-template-columns: minmax(0, 1fr); max-width: 560px; }
   .account-shell .account-image { display: none; }
 }
+.collection .studio-toggle {border:1px solid #b6c5bb;border-radius:8px;padding:9px;color:#20483b;font-size:13px}
+.collection .studio-toggle[aria-pressed=true]{background:#184538;color:white}
+.coll-count{display:flex;align-items:center;justify-content:space-between}
+.coll-count button{font-size:12px;text-decoration:underline}
+.coll-grid button > div {position:relative}
+.coll-grid .studio-label{position:absolute;bottom:5px;left:5px;padding:3px 5px;font-size:9px;font-weight:600;color:#244639;background:#fffc;border-radius:4px}
+.studio-poster{aspect-ratio:10/7;width:100%;border-radius:10px}

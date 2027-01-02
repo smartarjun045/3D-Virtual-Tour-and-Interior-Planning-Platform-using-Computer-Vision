@@ -1,3 +1,4 @@
+import { hasAccent } from './studioModels'
 import { defaultArt } from './gallery'
 import { type DragEvent, useEffect, useRef, useState } from 'react'
 import { studio, type Palette } from './interior'
@@ -555,15 +556,17 @@ export default function ThreeFloorplannerViewer({
           </div>
           {item && (
             <>
-              <label>
-                Accent
-                <input
-                  type="color"
-                  value={finish.accent || '#fff5e4'}
-                  onInput={(e) => change({ accent: e.currentTarget.value })}
-                  onBlur={onPaletteCommit}
-                />
-              </label>
+              {hasAccent(item.name, finish.style) && (
+                <label>
+                  Accent
+                  <input
+                    type="color"
+                    value={finish.accent || '#fff5e4'}
+                    onInput={(e) => change({ accent: e.currentTarget.value })}
+                    onBlur={onPaletteCommit}
+                  />
+                </label>
+              )}
               <label>
                 Size
                 <input

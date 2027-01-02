@@ -1,3 +1,4 @@
+import { extraProducts, studioModels } from './studioModels'
 import { additions } from './additions'
 export interface CatalogItemDef {
   name: string
@@ -254,9 +255,49 @@ export const CATALOG_ITEMS: CatalogItemDef[] = [
     price: 21000,
   },
   ...additions,
+  ...extraProducts,
 ]
+for (const item of CATALOG_ITEMS) {
+  const detail = studioModels.get(item.name)
+  if (detail?.upgrade) item.description = detail.description
+}
+const groups: Record<CatalogItemDef['category'], string> = {
+  chair: 'Seating',
+  sofa: 'Sofas',
+  table: 'Tables',
+  desk: 'Desks',
+  plant: 'Plants',
+  bed: 'Beds',
+  lamp: 'Lighting',
+  wardrobe: 'Storage',
+  rug: 'Rugs',
+  tv: 'Electronics',
+  counter: 'Kitchen',
+  bath: 'Bathroom',
+  shower: 'Bathroom',
+  toilet: 'Bathroom',
+}
+export function department(item: CatalogItemDef) {
+  if (studioModels.get(item.name)?.upgrade === false) return item.tag
+  if (['Double-door fridge', 'Front-load washer'].includes(item.name))
+    return 'Appliances'
+  if (item.name === 'Cheval mirror') return 'Decor'
+  if (['Towel ladder', 'Vanity'].includes(item.name)) return 'Bathroom'
+  return groups[item.category]
+}
 
 export function modelCard(index: number) {
+  const model = studioModels.get(CATALOG_ITEMS[index]?.name)
+  if (model)
+    return {
+      backgroundImage: `url(${import.meta.env.BASE_URL}interior/collection/studio.webp)`,
+      backgroundSize: '400% 1200%',
+      backgroundPosition:
+        ((model.index % 4) * 100) / 3 +
+        '% ' +
+        (Math.floor(model.index / 4) * 100) / 11 +
+        '%',
+    }
   return {
     backgroundImage: `url(${import.meta.env.BASE_URL}tours/catalogue.webp)`,
     backgroundSize: '400% 1000%',

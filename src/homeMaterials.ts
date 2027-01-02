@@ -1,3 +1,6 @@
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js'
+import { tintFinish } from './finishMaterials'
+import type { Finish } from './furnish'
 import * as T from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 
@@ -12,7 +15,11 @@ export type HomeAssets = ReturnType<typeof loadHomeAssets>
 export function loadHomeAssets(ready: () => void) {
   const root = import.meta.env.BASE_URL + 'interior/'
   const loader = new T.TextureLoader()
-  const meshes = new GLTFLoader()
+  const meshes = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  const requested = new Set<string>()
+  const failed = new Set<string>()
+  let loaded = false
+  let refresh = 0
   const models = new Map<string, T.Group>()
   const maps = new Map<string, T.Texture>()
   const surfaces = new Map<
@@ -73,6 +80,7 @@ export function loadHomeAssets(ready: () => void) {
     for (const result of results)
       if (result.status === 'rejected')
         console.warn('Using built-in home detail', result.reason)
+    loaded = true
     ready()
   })
   function apply(m: T.MeshStandardMaterial) {
@@ -97,7 +105,8 @@ export function loadHomeAssets(ready: () => void) {
         if (name === 'plant') {
           o.material = o.material.clone()
           if (o.name.endsWith('_pot')) o.material.userData.finishRole = 'accent'
-          if (o.name.endsWith('_plant')) o.material.userData.finishRole = 'color'
+          if (o.name.endsWith('_plant'))
+            o.material.userData.finishRole = 'color'
           if (
             o.name.endsWith('_pot') &&
             accent instanceof T.MeshStandardMaterial
@@ -114,7 +123,55 @@ export function loadHomeAssets(ready: () => void) {
     })
     return group
   }
+  // Only load models used in this preview or floor plan. Batch scene refreshes.
+  function studio(file: string, finish: Finish) {
+    const key = 'collection/' + file
+    if (!requested.has(key)) {
+      requested.add(key)
+      void model(key)
+        .catch(() => failed.add(file))
+        .finally(() => {
+          if (disposed || !loaded || refresh) return
+          refresh = requestAnimationFrame(() => {
+            refresh = 0
+            if (!disposed) ready()
+          })
+        })
+    }
+    const source = models.get(key)
+    if (!source) return
+    const copy = source.clone()
+    const bounds = new T.Box3().setFromObject(copy, true)
+    const center = bounds.getCenter(new T.Vector3())
+    copy.position.sub(new T.Vector3(center.x, bounds.min.y, center.z))
+    const group = new T.Group()
+    group.userData.studio = file
+    group.add(copy)
+    let primary: T.Material | undefined,
+      largest = -1
+    copy.traverse((o) => {
+      if (!(o instanceof T.Mesh)) return
+      const count =
+        o.geometry.index?.count ?? o.geometry.attributes.position.count
+      if (count > largest) {
+        largest = count
+        primary = o.material
+      }
+    })
+    copy.traverse((o) => {
+      o.name = ''
+      if (!(o instanceof T.Mesh)) return
+      const main = o.material === primary
+      o.geometry = o.geometry.clone()
+      o.material = o.material.clone()
+      o.material.userData.finishRole = main ? 'color' : 'accent'
+      o.material.userData.finishGain = 2
+    })
+    tintFinish(group, finish)
+    return group
+  }
   function dispose() {
+    cancelAnimationFrame(refresh)
     disposed = true
     models.forEach(release)
     maps.forEach((m) => m.dispose())
@@ -122,5 +179,5 @@ export function loadHomeAssets(ready: () => void) {
     maps.clear()
     surfaces.clear()
   }
-  return { maps, apply, copy, dispose }
+  return { maps, apply, copy, dispose, studio, failed }
 }

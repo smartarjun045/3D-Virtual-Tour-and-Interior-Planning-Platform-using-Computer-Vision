@@ -1,4 +1,5 @@
-import { modelCard } from './catalogue'
+import { hasAccent, studioModels } from './studioModels'
+import { modelCard, department } from './catalogue'
 import { lazy, Suspense, useState } from 'react'
 import type { CatalogItemDef } from './BlueprintEditor'
 import type { FurnitureItemData, Finish } from './furnish'
@@ -44,6 +45,9 @@ export function Collection({
   initialProduct?: number
 }) {
   const [filter, setFilter] = useState('')
+  const [type, setType] = useState('')
+  const [studioOnly, setStudioOnly] = useState(false)
+  const categories = [...new Set(list.map(department))].sort()
   const [query, setQuery] = useState('')
   const [index, setIndex] = useState(initialProduct ?? -1)
   const [style, setStyle] = useState(theme)
@@ -94,8 +98,10 @@ export function Collection({
     .filter(
       ({ f }) =>
         (!filter || filter === f.targetRoom) &&
+        (!type || type === department(f)) &&
+        (!studioOnly || studioModels.has(f.name)) &&
         (!budget || (f.price || 0) <= budget) &&
-        [f.name, f.description, f.category, f.tag]
+        [f.name, f.description, f.category, f.tag, department(f), f.style]
           .join(' ')
           .toLowerCase()
           .includes(query.trim().toLowerCase()),
@@ -170,14 +176,16 @@ export function Collection({
               onChange={(e) => edit({ ...finish, color: e.target.value })}
             />
           </label>
-          <label>
-            Accent
-            <input
-              type="color"
-              value={finish.accent || '#f2ddba'}
-              onChange={(e) => edit({ ...finish, accent: e.target.value })}
-            />
-          </label>
+          {hasAccent(item.name, finish.style) && (
+            <label>
+              Accent
+              <input
+                type="color"
+                value={finish.accent || '#f2ddba'}
+                onChange={(e) => edit({ ...finish, accent: e.target.value })}
+              />
+            </label>
+          )}
           <label>
             Scale · {Math.round((finish.size || 1) * 100)}%
             <input
@@ -259,7 +267,45 @@ export function Collection({
               ))}
             </select>
           </div>
-          <small>{ranked.length} pieces · Indicative prices</small>
+          <div className="coll-filters">
+            <select
+              aria-label="Product type"
+              value={type}
+              onChange={(e) => setType(e.target.value)}
+            >
+              <option value="">All categories</option>
+              {categories.map((c) => (
+                <option key={c} value={c}>
+                  {c} ({list.filter((p) => department(p) === c).length})
+                </option>
+              ))}
+            </select>
+            <button
+              className="studio-toggle"
+              aria-pressed={studioOnly}
+              onClick={() => setStudioOnly(!studioOnly)}
+            >
+              Studio 3D
+            </button>
+          </div>
+          <div className="coll-count">
+            <small aria-live="polite">
+              {ranked.length} pieces · Estimated prices
+            </small>
+            {(filter || type || query || budget > 0 || studioOnly) && (
+              <button
+                onClick={() => {
+                  setType('')
+                  setQuery('')
+                  setFilter('')
+                  setBudget(0)
+                  setStudioOnly(false)
+                }}
+              >
+                Reset
+              </button>
+            )}
+          </div>
           <small className="drag-hint">
             Drag a piece onto the 3D home to place it
           </small>
@@ -282,7 +328,11 @@ export function Collection({
                 }}
                 onClick={() => open(i)}
               >
-                <div style={modelCard(i)} />
+                <div style={modelCard(i)}>
+                  {studioModels.has(f.name) && (
+                    <span className="studio-label">Studio 3D</span>
+                  )}
+                </div>
                 <strong>{f.name}</strong>
                 <span>₹{f.price?.toLocaleString('en-IN')}</span>
                 {advisor && <small>{reason}</small>}
