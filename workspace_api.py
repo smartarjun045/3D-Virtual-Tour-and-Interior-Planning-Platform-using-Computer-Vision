@@ -14,7 +14,7 @@ from typing import Literal
 import httpx
 from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from sqlalchemy import (
     delete,
@@ -24,6 +24,7 @@ from sqlalchemy import (
     Integer,
     String,
     create_engine,
+    func,
     or_,
     select,
     update,
@@ -335,6 +336,11 @@ def login(data: SignIn, db: Session = Depends(session)):
     user = db.scalar(select(Account).where(Account.identity == "email:" + key))
     if user and matches(user.password, data.password):
         return issue(db, user)
+    for social in db.scalars(select(Account).where(
+            func.lower(Account.email) == key, Account.password.is_not(None),
+            ~Account.identity.startswith("email:"))):
+        if not social.admin and matches(social.password, data.password):
+            return issue(db, social)
     raise HTTPException(401, "Incorrect username, email or password.")
 
 
@@ -353,6 +359,164 @@ class NewPassword(BaseModel):
     password: str = Field(min_length=15, max_length=256)
 
 
+
+class EmailReset(Base):
+    __tablename__ = "planner_email_resets"
+    mailbox = Column(String, primary_key=True)
+    sent = Column(Integer, nullable=False)
+    expires = Column(Integer, nullable=False)
+    attempts = Column(Integer, nullable=False)
+    targets = Column(JSON, nullable=False)
+    proof = Column(String, unique=True)
+
+
+class ResetEmail(Strict):
+    email: str = Field(max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
+class ResetCode(ResetEmail):
+    code: str = Field(pattern=r"^[0-9]{6}$")
+
+
+class ResetFinish(NewPassword):
+    ticket: str = Field(min_length=40, max_length=64)
+    account: str = Field(max_length=64)
+
+
+def reset_targets(db, email):
+    result = {}
+    for identity in db.scalars(select(Account).where(func.lower(Account.email) == email)):
+        user = workspace_owner(db, identity)
+        # Never promote an email registration to a provider identity.
+        result[user.id] = "admin" if user.admin else user.identity.split(":")[0]
+    return result
+
+
+def otp_provider(email, code=None):
+    # Only the API communicates with Neon. Never return its session to the browser.
+    base = os.environ["RECOVERY_AUTH_URL"].rstrip("/")
+    headers = {"Origin": os.getenv("RENDER_EXTERNAL_URL", "https://smartestate-floorplan-api.onrender.com").rstrip("/")}
+    try:
+        with httpx.Client(timeout=12, headers=headers) as client:
+            if code is None:
+                response = client.post(base + "/email-otp/send-verification-otp",
+                                       json={"email": email, "type": "sign-in"})
+                return response.is_success and response.json().get("success") is True
+            response = client.post(base + "/sign-in/email-otp", json={"email": email, "otp": code})
+            if not response.is_success:
+                return False
+            data = response.json()
+            profile = data.get("user") or {}
+            if not data.get("token"):
+                return False
+            try:
+                client.post(base + "/sign-out")
+            except httpx.HTTPError:
+                pass
+            return (profile.get("emailVerified") is True
+                    and str(profile.get("email", "")).lower() == email)
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return False
+
+
+def deliver_reset(email, mailbox, sent):
+    if not otp_provider(email):
+        # Permit another request after cooldown. Never log the address or code.
+        with contextmanager(session)() as db:
+            db.execute(update(EmailReset).where(
+                EmailReset.mailbox == mailbox, EmailReset.sent == sent,
+                EmailReset.proof.is_(None)).values(expires=0))
+            db.commit()
+
+
+@router.post("/reset/request")
+def request_reset(data: ResetEmail, tasks: BackgroundTasks, db: Session = Depends(session)):
+    if not os.getenv("RECOVERY_AUTH_URL"):
+        raise HTTPException(503, "Email recovery is temporarily unavailable.")
+    email = data.email.lower()
+    mailbox = digest(email)
+    now = int(time.time())
+    # Return the same response for unknown addresses and throttled requests.
+    reply = {"ok": True}
+    row = db.get(EmailReset, mailbox, with_for_update=True)
+    if row and (row.sent + 60 > now or (row.proof and row.expires > now)):
+        return reply
+    targets = reset_targets(db, email)
+    if not targets:
+        return reply
+    if not row:
+        row = EmailReset(mailbox=mailbox)
+        db.add(row)
+    row.sent, row.expires, row.attempts = now, now + 300, 3
+    row.proof, row.targets = None, targets
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        return reply
+    tasks.add_task(deliver_reset, email, mailbox, now)
+    return reply
+
+
+@router.post("/reset/verify")
+def verify_reset(data: ResetCode, db: Session = Depends(session)):
+    email = data.email.lower()
+    row = db.get(EmailReset, digest(email), with_for_update=True)
+    invalid = HTTPException(400, "Invalid or expired code. Request a new one if needed.")
+    if not row or row.proof or row.expires <= time.time() or row.attempts <= 0:
+        raise invalid
+    row.attempts -= 1
+    if not otp_provider(email, data.code) or row.expires <= time.time():
+        db.commit()
+        raise invalid
+    ticket = secrets.token_urlsafe(32)
+    row.proof, row.expires = digest(ticket), int(time.time()) + 300
+    choices = [{"id": key, "kind": kind} for key, kind in row.targets.items()]
+    db.commit()
+    return {"ticket": ticket, "choices": choices}
+
+
+@router.post("/reset/finish")
+def finish_reset(data: ResetFinish, db: Session = Depends(session)):
+    row = db.scalar(select(EmailReset).where(EmailReset.proof == digest(data.ticket)).with_for_update())
+    invalid = HTTPException(400, "Verification expired. Request a new code.")
+    if not row or row.expires <= time.time() or data.account not in row.targets:
+        raise invalid
+    account = db.get(Account, data.account, with_for_update=True)
+    if not account or digest(account.email.lower()) != row.mailbox:
+        raise invalid
+    email = account.email.lower()
+    if reset_targets(db, email).get(account.id) != row.targets[account.id]:
+        raise invalid
+    ids = [account.id]
+    if getattr(account, "linked_id", None):
+        ids.append(account.linked_id)
+    password = data.password
+    if not password.strip() or len(set(password)) == 1 or password.lower() == email:
+        raise HTTPException(400, "Choose a stronger password.")
+    # Avoid ambiguous password logins across separate workspaces.
+    cred = db.scalar(select(AdminPassword).where(AdminPassword.email == email).with_for_update())
+    if (cred and (matches(cred.encoded, password) or password.lower() == cred.username)
+            or any(matches(encoded, password) for encoded in db.scalars(
+                select(Account.password).where(func.lower(Account.email) == email, Account.password.is_not(None))))):
+        raise HTTPException(400, "Choose a different password.")
+    if account.admin:
+        if cred and cred.account != account.id:
+            raise invalid
+        if not cred:
+            cred = AdminPassword(account=account.id, email=email, username="owner-" + secrets.token_hex(8))
+            db.add(cred)
+        cred.encoded = passwords.hash(password)
+        cred.failures = cred.retry_at = 0
+    else:
+        account.password = passwords.hash(password)
+    db.execute(delete(Login).where(Login.user_id.in_(ids)))
+    db.execute(delete(SetupGrant).where(SetupGrant.account.in_(ids)))
+    db.delete(row)
+    db.commit()
+    return {"ok": True}
+
+
 @router.post("/recover")
 def recover(data: NewPassword, authorization: str = Header(""),
             user=Depends(current_user), db: Session = Depends(session)):
@@ -363,6 +527,7 @@ def recover(data: NewPassword, authorization: str = Header(""),
     if not account:
         raise HTTPException(403, "No password account for this address. Continue with Google instead.")
     consume_grant(db, account.id, authorization)
+    db.execute(delete(EmailReset).where(EmailReset.mailbox == digest(email)))
     if (not data.password.strip() or len(set(data.password)) == 1
             or data.password.lower() == email or matches(account.password, data.password)):
         raise HTTPException(400, "Choose a different password.")
@@ -404,6 +569,7 @@ def save_password(data: PasswordSetup, authorization: str = Header(""),
     ):
         raise HTTPException(400, "Choose a unique password of 15 to 256 characters.")
     consume_grant(db, user.id, authorization)
+    db.execute(delete(EmailReset).where(EmailReset.mailbox == digest(email)))
     cred = db.get(AdminPassword, user.id, with_for_update=True)
     if not cred:
         cred = AdminPassword(account=user.id)
@@ -434,6 +600,8 @@ def social_session(provider, subject, name, email, role):
             user = Account(identity=identity, email=email, name=name, role=role)
             db.add(user)
         else:
+            if user.email.lower() != email.lower():
+                user.password = None
             user.email = email
             user.name = name
         return issue(db, user, social=True)

@@ -333,3 +333,65 @@ class TestWorkspace(TestCase):
         self.assertEqual(self.client.post(url+"/login", json=old).status_code, 401)
         login = self.client.post(url+"/login", json=dict(replacement, email=email)).json()
         self.assertEqual(login["user"]["id"], initial["user"]["id"])
+
+    @patch.dict(os.environ, RECOVERY_AUTH_URL="https://auth.test")
+    @patch("workspace_api.otp_provider")
+    def test_email_otp(self, provider):
+        import secrets
+        from workspace_api import EmailReset, digest, session
+        from contextlib import contextmanager
+        email = "owner@example.test"
+        otp = f"{secrets.randbelow(1000000):06}"
+        provider.side_effect = lambda address, code=None: code is None or code == otp
+
+        def post(path, **body):
+            return self.client.post("/api/workspace/reset/" + path, json=body)
+
+        unknown = post("request", email="unknown@example.test")
+        provider.assert_not_called()
+        self.assertEqual(unknown.json(), post("request", email=email.upper()).json())
+        post("request", email=email)
+        provider.assert_called_once_with(email)
+        invalid = str((int(otp)+1) % 1000000).zfill(6)
+        for _ in range(3):
+            self.assertEqual(post("verify", email=email, code=invalid).status_code, 400)
+        self.assertEqual(post("verify", email=email, code=otp).status_code, 400)
+        with contextmanager(session)() as db:
+            row = db.get(EmailReset, digest(email))
+            row.sent, row.expires, row.attempts = 0, 0, 3
+            db.commit()
+        self.assertEqual(post("verify", email=email, code=otp).status_code, 400)
+        post("request", email=email)
+        proof = post("verify", email=email, code=otp).json()
+        self.assertEqual(post("verify", email=email, code=otp).status_code, 400)
+        secret = secrets.token_urlsafe(24)
+        args = dict(ticket=proof["ticket"], password=secret)
+        self.assertEqual(post("finish", account=self.read(self.buyer)["user"]["id"], **args).status_code, 400)
+        args["account"] = proof["choices"][0]["id"]
+        self.assertEqual(post("finish", **args).status_code, 200)
+        self.assertEqual(post("finish", **args).status_code, 400)
+        self.assertEqual(self.client.get("/api/workspace", headers=self.owner).status_code, 401)
+        for password, status in [("Example-Login-123", 401), (secret, 200)]:
+            response = self.client.post("/api/workspace/login", json=dict(email=email, password=password))
+            self.assertEqual(response.status_code, status)
+        self.assertEqual(response.json()["user"]["role"], "owner")
+
+    @patch.dict(os.environ, RECOVERY_AUTH_URL="https://auth.test")
+    @patch("workspace_api.otp_provider", return_value=True)
+    def test_otp_keeps_accounts_separate(self, provider):
+        import secrets
+        url = "/api/workspace/"
+        email = "verified@example.test"
+        ordinary = dict(email=email, password=secrets.token_urlsafe(24))
+        self.client.post(url+"register", json=dict(ordinary, name="Buyer"))
+        self.client.post(url+"reset/request", json=dict(email=email))
+        proof = self.client.post(url+"reset/verify", json=dict(email=email, code="123456")).json()
+        choices = {c["kind"]: c["id"] for c in proof["choices"]}
+        self.assertEqual(set(choices), {"email", "admin"})
+        new = dict(email=email, password=secrets.token_urlsafe(24))
+        response = self.client.post(url+"reset/finish", json=dict(
+            account=choices["admin"], ticket=proof["ticket"], password=new["password"]))
+        self.assertEqual(response.status_code, 200)
+        for login, kind in [(ordinary, "email"), (new, "admin")]:
+            user = self.client.post(url+"login", json=login).json()["user"]
+            self.assertEqual(user["id"], choices[kind])

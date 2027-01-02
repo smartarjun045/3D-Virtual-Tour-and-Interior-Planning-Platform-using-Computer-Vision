@@ -1,3 +1,4 @@
+import EmailReset from './EmailReset'
 import AdminPassword from './AdminPassword'
 import './recovery.css'
 import React, { useState } from 'react'
@@ -59,6 +60,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
     } finally {setIsAuthenticating(null)}
   }
 
+  const [codeStep, setCodeStep] = useState(false)
   const [recovering, setRecovering] = useState(false)
   const [verified, setVerified] = useState<Session>()
   React.useEffect(() => {
@@ -69,6 +71,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
 
   function recoveryMode(active: boolean, email?: string) {
     setVerified(undefined)
+    setCodeStep(false)
     setRecovering(active)
     setSignInPassword('')
     setShowPassword(false)
@@ -168,7 +171,9 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
           {recovering ? <div className="recovery">
             <h2>Reset password</h2>
             {verified ? <AdminPassword recovery={verified} onSaved={email => recoveryMode(false, email)} />
-              : <p>Choose a linked account to verify your identity. For email registrations, use the matching Gmail address.</p>}
+              : <EmailReset initial={signInEmail} onSaved={email => recoveryMode(false, email)}
+                  onStep={active => { setCodeStep(active); setErrorMsg('') }} />}
+            {!verified && !codeStep && <p className="reset-alternative">Or verify with a linked account</p>}
           </div> : <>
           {/* Mode Switcher Tabs */}
           <div style={{
@@ -216,7 +221,7 @@ export default function AuthPage({ onSignIn, onClose, initialMode = 'signin' }: 
           </div>
 
           </>}
-          {!verified && <>
+          {!verified && !codeStep && <>
           {/* Real-Time OAuth Buttons (Google & GitHub) */}
           <div className="provider-buttons" style={{ display: 'flex', gap: '12px', marginBottom: '18px' }}>
             <button

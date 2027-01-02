@@ -15,3 +15,9 @@
 .recovery .owner-password input { padding: 12px; width: 100%; min-width: 0; box-sizing: border-box; border: 1px solid #506077; border-radius: 8px; background: #101829; color: white; font-size: 16px }
 .recovery .owner-password button { background: #2765cc; color: white; padding: 14px; border-radius: 8px; border: 0; margin-top: 10px }
 .recovery .owner-password [role=alert] { color: #fecaca }
+.recovery .email-reset { margin-bottom: 18px; overflow-wrap: anywhere }
+.recovery .email-reset button:disabled { opacity: .6; cursor: wait }
+.recovery .email-reset button + button { background: transparent; color: #a8cfff; padding: 6px; margin-top: 0 }
+.recovery .email-reset select { padding: 12px; border-radius: 8px; background: #101829; color: white }
+.recovery .email-reset input[name=code] { text-align: center; font-size: 22px; letter-spacing: .3em }
+.recovery .reset-alternative { text-align: center; font-size: 13px }

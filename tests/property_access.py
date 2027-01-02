@@ -23,7 +23,7 @@ with (
     def route(r):
         path = r.request.url.split("https://workspace.test/")[-1]
         if path.startswith("api/"):
-            if path.endswith("/request"):
+            if "/properties/" in path and path.endswith("/request"):
                 submissions.append(("/" + path, r.request.post_data_json, r.request.headers["authorization"]))
             res = client.request(
                 r.request.method,
@@ -66,6 +66,34 @@ with (
         click(p, role)
         click(p, "Create Account")
         p.locator(".dashboard").wait_for()
+
+    import secrets, workspace_api
+    from unittest.mock import patch
+    with patch.object(workspace_api, "otp_provider"):
+        os.environ["RECOVERY_AUTH_URL"]="https://auth.test"
+        otp = f"{secrets.randbelow(1000000):06}"
+        workspace_api.otp_provider=lambda email,code=None: code is None or code==otp
+        email="qa@example.test"
+        client.post("/api/workspace/register",json=dict(name="Demo",email=email,password=secrets.token_urlsafe(24)))
+        page=tab()
+        page.set_viewport_size({"width":360,"height":800})
+        page.get_by_role("button", name="Sign in", exact=True).first.click()
+        click(page,"Forgot password?")
+        page.get_by_label("Registered email").fill(email)
+        click(page,"Send email code")
+        page.get_by_label("Email verification code").fill(otp)
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        click(page,"Verify code")
+        secret=secrets.token_urlsafe(24)
+        page.get_by_label("New password").fill(secret)
+        page.get_by_label("Confirm password").fill(secret)
+        click(page,"Save new password")
+        page.get_by_text("Password saved.",exact=False).wait_for()
+        page.locator('input[autocomplete="current-password"]').fill(secret)
+        click(page,"Sign In to Workspace")
+        page.locator(".dashboard").wait_for()
+        print("PASS")
+        page.close()
 
     owner = tab()
     register(owner, "Builder")

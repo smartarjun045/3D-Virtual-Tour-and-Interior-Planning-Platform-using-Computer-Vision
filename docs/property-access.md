@@ -15,7 +15,7 @@ Compare the submitted layout with the live version, then return to the submissio
 
 ## Admin sign-in
 
-Use **Forgot password?** on the sign-in page to recover access. Personal email registrations support recovery through the matching Gmail account. A single verification permits one successful setup or reset. Changing the password signs out other sessions for this workspace.
+Use **Forgot password?** on the sign-in page to recover access. Enter the registered email, verify the six-digit code and choose a new password. Separate workspaces stay separate. Set RECOVERY_AUTH_URL on the API to the Neon Auth branch URL. The server consumes the email sign-in code and issues a short-lived, single-use reset ticket. Neon never receives the workspace password. A single verification permits one successful setup or reset. Changing the password signs out other sessions for this workspace.
 
 For a linked admin, Google, GitHub and the workspace password open the same account. Either linked provider can verify password setup or recovery. Sessions retain their source identity so the server can recheck permissions on each request. A password sign-in cannot reset the password. Five incorrect attempts pause password access for five minutes across both identifiers. Provider login remains available.
 
